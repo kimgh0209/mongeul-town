@@ -297,16 +297,16 @@ const CAREERS = {
   gardener:  { ko:'정원사형',   title:'꽃밭 정원사',          story:(n,sp) => '잡초를 뽑으며 풀과 친해진 ' + jp(n,'은','는') + ' 마을 꽃밭의 정원사가 되었어요. ' + sp + '가 가꾼 꽃밭은 사계절 내내 예뻐요.' },
   elder:     { ko:'어른형',     title:'마을의 믿음직한 어른', story:(n,sp) => '무엇이든 골고루 배우고 예의 바르게 자란 ' + jp(n,'은','는') + ' 마을의 믿음직한 어른이 되었어요. 친구들이 고민이 생기면 제일 먼저 찾아와요.' },
   imp:       { ko:'개구쟁이형', title:'장난꾸러기 모험가',    story:(n,sp) => '말썽도 많이 부렸던 ' + jp(n,'은','는') + ' 호기심 많은 모험가가 되었어요. 어디서든 웃음소리가 끊이지 않는대요.' },
-  laborer:   { ko:'일꾼형',       title:'땀 흘리는 일꾼',   story:(n,sp) => '놀기만 하고 공부는 뒤로 미뤘던 ' + jp(n,'은','는') + ' 어른이 되어 공사장에서 무거운 짐을 나르는 일꾼이 되었어요. 힘들어도 하루하루 열심히 살고 있어요.', tip:'수업을 꾸준히 들으면 더 다양한 직업을 만날 수 있어요.' },
-  rascal:    { ko:'말썽꾸러기형', title:'동네 말썽꾸러기', story:(n,sp) => '돌봄을 받지 못하고 말썽만 부리던 ' + jp(n,'은','는') + ' 동네에서 소문난 말썽꾸러기가 되었어요. 그래도 누군가 따뜻하게 손을 내밀면 달라질 수 있대요.', tip:'밥, 수업, 타이르기를 꾸준히 해 주면 얌전하게 자라요.' },
+  laborer:   { ko:'일꾼형',       title:'땀 흘리는 일꾼',   story:(n,sp) => '놀기만 하고 배움은 뒤로 미뤘던 ' + jp(n,'은','는') + ' 어른이 되어 공사장에서 땀 흘려 일하는 일꾼이 되었어요. 힘든 일이지만 정직하게 일해서 마을에 꼭 필요한 사람이에요.', tip:'공부만이 전부는 아니지만, 배우고 일하고 노는 걸 골고루 해 보면 갈 수 있는 길이 훨씬 넓어져요.' },
+  rascal:    { ko:'말썽꾸러기형', title:'동네 말썽꾸러기', story:(n,sp) => '돌봄을 받지 못하고 말썽만 부리던 ' + jp(n,'은','는') + ' 동네에서 소문난 말썽꾸러기가 되었어요. 그래도 누군가 따뜻하게 손을 내밀면 달라질 수 있대요.', tip:'밥, 배움, 타이르기를 꾸준히 해 주면 얌전하게 자라요.' },
   plain:     { ko:'말랑형',     title:'행복한 마을 주민',     story:(n,sp) => '이것저것 해 보며 천천히 자란 ' + jp(n,'은','는') + ' 마을에서 느긋하게 사는 행복한 주민이 되었어요. 낮잠과 간식이 제일 좋대요.' }
 };
 function careerOf(s){
   const J = s.jobs || {}, j = k => J[k] || 0;
   const total = s.int + s.str + s.cha + s.skill + s.brave + s.disc;
-  const rn = s.runaways || 0, ns = s.nStudy || 0;
+  const rn = s.runaways || 0, ns = s.nStudy || 0, nw = s.nWork || 0, np = s.nPlay || 0;
   if((s.mistakes >= 8 || rn >= 2) && s.disc < 10) return 'rascal';       // 돌봄을 못 받고 말썽만 부렸어요
-  if(ns <= 4 && total < 70) return 'laborer';                              // 공부 없이 놀기만 했어요
+  if(ns <= 4 && nw < 12 && total < 70) return 'laborer';                              // 공부 없이 놀기만 했어요
   if(s.mistakes >= 4 && s.disc < 6 && total < 90) return 'imp';
   if(total < 30) return 'plain';
   const lowest = Math.min(s.int, s.str, s.cha, s.skill, s.brave);
@@ -320,7 +320,7 @@ function careerOf(s){
     craftsman: s.skill*3 + s.int*1.5,
     courier: s.str*2 + s.brave + j('delivery')*3,
     gardener: s.str + s.skill*1.5 + j('weed')*3,
-    elder: s.disc*3 + lowest*2
+    elder: s.disc*3 + lowest*2 + Math.min(ns, nw, np)*3
   };
   let best = 'plain', bv = -1;
   Object.keys(sc).forEach(k => { if(sc[k] > bv){ bv = sc[k]; best = k; } });
@@ -432,7 +432,7 @@ function step(dt, away){
     if(s.stage !== 'adult'){ s.coins += 20; say('용돈 20코인을 받았어요!', 4); }
     if(s.stage === 'child' || s.stage === 'teen'){            // 수업을 3일 넘게 안 들으면 삐뚤어져요
       if(s.lastLesson == null) s.lastLesson = s.age - DAY;
-      if(s.age - s.lastLesson > 3*DAY){ s.mistakes++; say('수업을 안 들어서 삐뚤어지고 있어요…', 5); }
+      if(s.age - s.lastLesson > 3*DAY){ s.mistakes++; say('요즘 배우거나 일한 게 없어서 마음이 삐뚤어지고 있어요…', 5); }
     }
   }
   if(s.gone){ checkStage(); return; }                       // 집을 나간 동안은 상태가 멈춰요
@@ -697,7 +697,7 @@ function openJobs(){
     const gain = (great ? 2 : 1) + (SPECIES[S.species].aff === j.stat ? 1 : 0);
     S[j.stat] += gain;
     if(j.alt && Math.random() < .5) S[j.alt] += 1;
-    S.coins += coin; S.jobs[j.k] = (S.jobs[j.k] || 0) + 1; S.nWork = (S.nWork || 0) + 1;
+    S.coins += coin; S.jobs[j.k] = (S.jobs[j.k] || 0) + 1; S.nWork = (S.nWork || 0) + 1; S.lastLesson = S.age;
     S.energy = clamp(S.energy - 20); S.full = clamp(S.full - 12);
     S.joy = clamp(S.joy + (great ? 4 : slip ? -8 : -3));
     if(slip && j.k === 'patrol') S.health = clamp(S.health - 8, 5, 100);
@@ -754,7 +754,7 @@ function openGrowth(){
     row('teen', '청소년', '17~30일째', '14일간. 돈을 더 많이 벌고 능력치를 마지막까지 키워요') +
     row('adult', '어른', '31일째부터', '직업이 정해지고, 그 뒤로도 계속 함께 지낼 수 있어요') +
     '<p class="ink">' + tail + '</p>' +
-    '<p>잘 돌보지 않으면 삐지고, 아주 오래 방치되면 집을 나가요. 죽지는 않고 찾으러 가면 돌아와요. 놀기만 하고 수업을 안 들으면 어른이 되어 힘든 일을 하게 돼요.</p>' +
+    '<p>잘 돌보지 않으면 삐지고, 아주 오래 방치되면 집을 나가요. 죽지는 않고 찾으러 가면 돌아와요. 공부만이 전부는 아니에요. 배우고, 일하고, 놀기를 골고루 하면 갈 수 있는 길이 가장 넓어져요. 놀기만 하면 어른이 되어 힘든 일을 하게 돼요.</p>' +
     '<button class="btn" data-close>닫기</button>');
 }
 function openMenu(){
@@ -765,7 +765,7 @@ function openMenu(){
       '<span>게임 시간은 진짜 시간과 같아요. 아기 6일, 꼬마 10일, 청소년 14일을 지나 31일째부터 어른이에요. 알에서 어른까지 합쳐서 한 달이에요. 자세한 순서는 아래 버튼에서 볼 수 있어요.</span>' +
       '<span>수업과 알바로 능력치를 키워요. 무엇을 많이 했는지에 따라 어른이 되었을 때 직업이 달라져요.</span>' +
       '<span>아기일 때는 먹이와 약이 공짜예요. 꼬마와 청소년은 진짜 하루가 지날 때마다 용돈 20코인을 받아요. 약값이 없을 땐 재우면 천천히 나아요.</span>' +
-      '<span>잘 돌보지 않으면 삐지고, 아주 오래 방치되면 집을 나가요. 죽지는 않고, 찾으러 가면 돌아와요. 수업을 3일 넘게 안 들으면 점점 삐뚤어져요.</span>' +
+      '<span>잘 돌보지 않으면 삐지고, 아주 오래 방치되면 집을 나가요. 죽지는 않고, 찾으러 가면 돌아와요. 배우거나 일하는 걸 3일 넘게 안 하면 점점 삐뚤어져요. 공부만이 전부는 아니라서, 배움도 일도 놀이도 골고루 하면 더 좋아요.</span>' +
       '<span>가끔 떼를 써요. 제때 타이르지 않으면 실수가 쌓이고, 어른이 되었을 때 모습이 달라져요.</span>' +
       '<span>앱을 닫아도 시간은 흘러요. 나이는 그대로 먹지만, 배고픔 같은 상태는 자리를 비운 동안 최대 12시간치만 줄어요.</span>' +
       '<span>아기는 모자와 턱받이를, 꼬마는 새싹을, 청소년은 머리띠를 해요. 어른이 되면 직업에 맞는 모자와 소품이 생겨요.</span>' +
@@ -814,6 +814,7 @@ function showEnding(){
       '<canvas id="endCv" width="128" height="144" aria-hidden="true"></canvas>' +
       '<p class="ink">' + escapeHtml(T.story(S.name, sp.ko)) + '</p>' +
       (T.tip ? '<p>' + escapeHtml(T.tip) + '</p>' : '') +
+      (balancedOf(S) ? '<p>배우고, 일하고, 놀기를 골고루 한 덕분에 마음이 단단하고 건강하게 자랐어요.</p>' : '') +
       '<p>' + day + '일째 · ' + STATS.map(([k, l]) => l + ' ' + S[k]).join(' · ') + '</p>' +
     '</div>' +
     '<button class="btn" data-close>계속 함께 지내기</button>'
@@ -865,11 +866,13 @@ function moodOf(s = S){
   if(s.joy < 30 || s.full < 25 || s.energy < 15 || s.tantrum > 0) return 'sad';
   return 'normal';
 }
+const balancedOf = s => (s.nStudy || 0) >= 8 && (s.nWork || 0) >= 6 && (s.nPlay || 0) >= 6 && !(s.runaways || 0);   // 배우고, 일하고, 놀기를 골고루
 function temperOf(s){                                      // 성격: 돌봄과 수업을 얼마나 챙겼는지 보여 줘요
   const b = (s.mistakes || 0) + (s.runaways || 0)*3;
   if(b >= 10 || (s.runaways || 0) >= 2) return ['말썽쟁이', true];
   if(b >= 5) return ['삐뚤이', true];
   if(b >= 2) return ['개구쟁이', false];
+  if(balancedOf(s)) return ['균형 잡힌 아이', false];
   return [(s.disc || 0) >= 10 ? '착한 아이' : '순한 아이', false];
 }
 function statusOf(s){
