@@ -319,6 +319,7 @@ let tmpMsg = null, tmpUntil = 0, plazaMsg = null, plazaUntil = 0;
 const anim = { eat:0, happy:0, wobble:0 };
 const pet = { x:96, tx:96, vx:0, wait:2 };
 let parts = [], pparts = [], bubbles = {}, plazaList = [], lastEmote = 0;
+let activity = null;
 let place = null, myTarget = null, whereRemote = {}, WH = {}, posMap = {};   // 내가 놀러 간 곳, 걸어갈 자리, 다른 가족이 있는 곳
 const t0 = performance.now();
 let lastTick = Date.now(), lastSave = 0;
@@ -463,7 +464,7 @@ function renderSay(){
     $('#say').innerHTML = '<b>' + (pl ? pl.ko : '놀러가기') + '</b><span>' + escapeHtml(m) + '</span>';
     return;
   }
-  const m = (tmpMsg && performance.now() < tmpUntil) ? tmpMsg : autoMsg();
+  const m = activity ? (ACT_LABEL[activity.kind] || '') : (tmpMsg && performance.now() < tmpUntil) ? tmpMsg : autoMsg();
   $('#say').innerHTML = '<b>' + escapeHtml(S.name) + '</b><span>' + escapeHtml(m) + '</span>';
 }
 function escapeHtml(s){ return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
@@ -510,24 +511,23 @@ function act(k){
     if(!S.poops.length && S.clean > 85) say('이미 깨끗해요!');
     else {
       S.poops = []; S.clean = clamp(S.clean + 40); S.joy = clamp(S.joy + 3);
-      burst(pet.x, FLOOR-24, 'spark', 7); say('뽀득뽀득! 개운해요.');
+      startActivity('clean', '뽀득뽀득! 개운해요.', 2.4);
     }
   }
   else if(k === 'med'){
     if(!S.sick) say('아프지 않아요.');
     else if(S.stage !== 'baby' && S.coins < COST.med) say('약값이 모자라요. 재우기를 누르면 자면서 천천히 나아요.');
-    else if(pay(COST.med)){ S.sick = false; S.health = Math.max(S.health, 60); S.joy = clamp(S.joy - 8); burst(pet.x, FLOOR-24, 'spark', 6); say('쓴 약이지만 다 나았어요!'); }
+    else if(pay(COST.med)){ S.sick = false; S.health = Math.max(S.health, 60); S.joy = clamp(S.joy - 8); startActivity('med', '쓴 약이지만 다 나았어요!', 2.6); }
   }
   else if(asleep) say('쿨쿨 자는 중이에요. 먼저 깨워 주세요.');
   else if(k === 'feed'){
     if(S.full >= 95) say('배불러요! 더 못 먹어요.');
-    else if(pay(COST.feed)){ S.full = clamp(S.full + 30); S.joy = clamp(S.joy + 3); S.digest++; anim.eat = 1.4; burst(pet.x, FLOOR-34, 'heart', 2); say('냠냠, 맛있어요!'); }
+    else if(pay(COST.feed)){ S.full = clamp(S.full + 30); S.joy = clamp(S.joy + 3); S.digest++; startActivity('feed', '냠냠, 맛있어요!', 2.4); }
   }
   else if(k === 'snack'){
     if(pay(COST.snack)){
       S.joy = clamp(S.joy + 18); S.full = clamp(S.full + 8); S.health = clamp(S.health - 2, 5, 100); S.digest++;
-      anim.eat = 1.2; burst(pet.x, FLOOR-34, 'heart', 3);
-      say(S.joy > 90 ? '간식은 너무 좋아요! 그래도 많이 먹으면 배탈 나요.' : '달콤해요!');
+      startActivity('snack', S.joy > 90 ? '간식은 너무 좋아요! 그래도 많이 먹으면 배탈 나요.' : '달콤해요!', 2.4);
     }
   }
   else if(k === 'scold'){
@@ -600,8 +600,7 @@ function openLessons(){
     S[l.k] += g;
     S.energy = clamp(S.energy - 18); S.full = clamp(S.full - 8); S.joy = clamp(S.joy - 5);
     closeSheet();
-    burst(pet.x, FLOOR-34, 'star', 4);
-    say(l.ko + ' 끝! ' + STAT_KO[l.k] + ' +' + g, 4);
+    startActivity('lesson:' + l.k, l.ko + ' 끝! ' + STAT_KO[l.k] + ' +' + g, 3.8);
     save(); render();
   });
 }
@@ -631,8 +630,7 @@ function openJobs(){
     S.joy = clamp(S.joy + (great ? 4 : slip ? -8 : -3));
     if(slip && j.k === 'patrol') S.health = clamp(S.health - 8, 5, 100);
     closeSheet();
-    burst(pet.x, FLOOR-34, great ? 'star' : 'spark', great ? 6 : 3);
-    say(j.ko + (great ? ' 대성공! ' : slip ? ' 조금 실수했어요. ' : ' 끝! ') + '코인 +' + coin + ', ' + STAT_KO[j.stat] + ' +' + gain, 5);
+    startActivity('job:' + j.k, j.ko + (great ? ' 대성공! ' : slip ? ' 조금 실수했어요. ' : ' 끝! ') + '코인 +' + coin + ', ' + STAT_KO[j.stat] + ' +' + gain, 4.4);
     save(); render();
   });
 }
@@ -953,7 +951,8 @@ function drawPet(t, g, opt){
   g.save();
   g.translate(px, floor);
   const k = opt.scale || 1;
-  g.scale(opt.flip ? -k : k, k);
+  g.scale(opt.flip ? -k : k, k*(opt.sy || 1));
+  if(opt.rot) g.rotate(opt.rot);
   try{ drawPetLocal(t, g, opt, st, sp); } finally { g.restore(); }
 }
 // 발밑 가운데가 (0, 0)이에요
@@ -1271,6 +1270,144 @@ function showEmote(petId, kind){
   renderSay();
 }
 
+/* ---------- 하는 모습 보여주기: 일, 수업, 밥, 약, 씻기 ---------- */
+const ACT_LABEL = {
+  'job:weed':'잡초를 뽑는 중…', 'job:bakery':'빵을 만드는 중…', 'job:library':'책을 정리하는 중…',
+  'job:delivery':'편지를 배달하는 중…', 'job:perform':'공연하는 중…', 'job:patrol':'숲을 순찰하는 중…',
+  'lesson:int':'책을 읽는 중…', 'lesson:str':'달리는 중…', 'lesson:cha':'노래 연습하는 중…',
+  'lesson:skill':'뚝딱뚝딱 만드는 중…', 'lesson:brave':'탐험하는 중…', 'lesson:disc':'인사 연습하는 중…',
+  feed:'냠냠 먹는 중…', snack:'간식을 먹는 중…', med:'약을 먹는 중…', clean:'씻는 중…'
+};
+function startActivity(kind, msg, secs){
+  activity = { kind, msg, t0:performance.now(), dur:secs*1000 };
+  render();
+}
+function finishActivity(){
+  if(!activity) return;
+  const a = activity; activity = null;
+  anim.eat = 0;
+  say(a.msg, 5);
+  burst(pet.x, FLOOR - 34, a.kind.indexOf('job:') === 0 ? 'star' : 'heart', 5);
+  render();
+}
+const md = (a, n) => ((a % n) + n) % n;
+function actPet(t, o){
+  drawPet(t, ctx, Object.assign({ floor:FLOOR, type:(S.stage === 'adult' ? S.type : null) }, o));
+}
+const WEED = ['0100010','1100110','0101010','0111110','0011100','0011100'];
+const SPINE = ['#e5484d','#4f8cf0','#ffd23f','#4fa05a','#a86bd6'];
+
+function drawActivity(t){
+  const a = activity, now = performance.now();
+  const tt = (now - a.t0)/1000, p = Math.min(1, (now - a.t0)/a.dur);
+  const g = ctx, k = a.kind;
+  if(k === 'job:weed'){
+    rect(0, 0, W, 62, '#bfe6ff'); ell(40, 62, 56, 10, '#9ad67c'); ell(150, 64, 60, 12, '#8ccf70'); rect(0, 62, W, H - 62, '#86cc68');
+    const N = 6, pulled = Math.floor(p*N + .35);
+    for(let i = 0; i < N; i++){ const x = 24 + i*28; if(i >= pulled) pattern(WEED, x, 98, '#3f8f3a'); else if(i === pulled - 1 && tt*6 % 1 < .5) pattern(PAT.spark, x + 2, 90, '#e8d6a8'); }
+    const cur = Math.min(pulled, N - 1), bend = Math.abs(Math.sin(tt*6));
+    actPet(tt*3, { x:24 + cur*28 + 14, sy:1 - .12*bend, rot:-.12*bend });
+  } else if(k === 'job:bakery'){
+    rect(0, 0, W, H, '#ffe9c9'); rect(0, 0, W, 44, '#e8c79b');
+    rect(124, 36, 52, 52, '#8a8fa8'); rect(130, 44, 40, 30, '#2f3140'); ell(150, 62, 15, 10, Math.floor(tt*6)%2 ? '#ff8a3c' : '#ffb04c');
+    actPet(tt*3, { x:50, sy:1 - .06*Math.abs(Math.sin(tt*5)) });
+    rect(0, 84, W, 24, '#c98a5a'); rect(0, 84, W, 3, '#e6b080');
+    const sx = 24 + (md(tt*40, 50)); rect(sx, 78, 22, 5, '#b98a5e'); ell(sx + 11, 82, 3, 3, '#b98a5e');         // 밀대
+    for(let i = 0; i < Math.floor(p*5 + .5); i++) ell(86 + i*8, 80, 4, 3, '#d9a05b');
+    if(Math.floor(tt*4)%2 === 0) pattern(PAT.spark, 146, 24 - md(tt*20, 14), '#ffffff'); else pattern(PAT.spark, 156, 28 - md(tt*20, 14), '#ffffff');
+  } else if(k === 'job:library'){
+    rect(0, 0, W, H, '#f1e3cc');
+    for(let r = 0; r < 3; r++){
+      const y = 10 + r*32; rect(0, y + 24, W, 3, '#8a5a35');
+      for(let i = 0; i < 16; i++){ if(r === 2 && i > 9 && i - 9 > Math.floor(p*6 + .3)) continue; rect(6 + i*11, y + 6 + i%3, 8, 18 - i%3, SPINE[(i + r)%5]); }
+    }
+    const f = md(p*3, 1), px = 30 + f*110;
+    actPet(tt*3, { x:px });
+    rect(px + 8, 64, 10, 7, '#a8472f'); rect(px + 9, 65, 8, 5, '#fff3d6');
+  } else if(k === 'job:delivery'){
+    rect(0, 0, W, 90, '#cfe9ff'); rect(0, 90, W, H - 90, '#b8b8c4'); rect(0, 90, W, 3, '#9a9aa8');
+    for(let i = 0; i < 4; i++){ const x = md(i*70 - tt*40, 280) - 50; rect(x, 52, 42, 38, ['#f4a3b5','#ffd36b','#9bb3e6','#bcd9a4'][i]); pattern(['0001000','0011100','0111110','1111111'], x + 17, 44, '#c0504d'); rect(x + 6, 62, 10, 12, '#fff'); rect(x + 24, 70, 10, 20, '#8a5a35'); }
+    for(let i = 0; i < 6; i++) rect(md(i*40 - tt*90, 230) - 20, 112, 18, 3, '#ffffff');
+    actPet(tt*5, { x:70 });
+    rect(82, 66, 12, 8, '#ffffff'); pattern(PAT.heart, 86, 67, '#e5484d');
+    if(p > .8){ rect(148, 70, 4, 22, '#8a5a35'); rect(140, 62, 20, 12, '#e5484d'); rect(144, 66, 12, 2, '#2a2a4e'); }
+  } else if(k === 'job:perform' || k === 'lesson:cha'){
+    rect(0, 0, W, H, '#2b1d4e'); rect(0, 100, W, 32, '#8a5a35'); rect(0, 100, W, 3, '#b98a5e');
+    g.save(); g.globalAlpha = .22; g.fillStyle = '#ffe9a8'; g.beginPath(); g.moveTo(96, 0); g.lineTo(46, 104); g.lineTo(146, 104); g.closePath(); g.fill(); g.restore();
+    ell(96, 104, 44, 7, 'rgba(255,233,168,.55)');
+    rect(0, 0, 26, H, '#b8323f'); rect(W - 26, 0, 26, H, '#b8323f'); rect(0, 0, W, 8, '#8f2530');
+    actPet(tt*4, { x:96, scale:1.05, sy:1 + .04*Math.sin(tt*10) });
+    for(let i = 0; i < 4; i++){ const nx = 54 + i*30, ny = 70 - md(tt*26 + i*17, 46); pattern(PAT.note, nx, ny, ['#ffd23f','#ff7aa8','#9bb3e6','#bcd9a4'][i]); }
+    for(let i = 0; i < 9; i++) ell(18 + i*20, 130, 9, 6, '#150d2b');
+    if(Math.floor(tt*3)%2 === 0) pattern(PAT.heart, 40, 118, '#ff5a7a'); else pattern(PAT.heart, 148, 118, '#ff5a7a');
+    if(k === 'lesson:cha'){ rect(116, 78, 2, 24, '#444466'); ell(117, 76, 3, 3, '#e5484d'); }
+  } else if(k === 'job:patrol'){
+    rect(0, 0, W, H, '#0f1a2e'); for(let i = 0; i < 18; i++) rect((i*37)%W, (i*23)%60, 1, 1, '#ffffff');
+    for(let i = 0; i < 5; i++){ const x = md(i*56 - tt*28, 280) - 40; rect(x + 12, 60, 8, 44, '#2a1d12'); ell(x + 16, 54, 20, 22, '#14301f'); ell(x + 16, 40, 14, 16, '#1a3d27'); }
+    rect(0, 100, W, 32, '#14301f');
+    ell(150, 64, 2, 2, Math.floor(tt*2)%3 ? '#ffe27a' : '#14301f'); ell(158, 64, 2, 2, Math.floor(tt*2)%3 ? '#ffe27a' : '#14301f');
+    g.save(); g.globalAlpha = .3; ell(100, 84, 40, 34, '#ffe27a'); g.restore();
+    actPet(tt*4, { x:70 });
+    rect(86, 76, 2, 10, '#8a5a35'); ell(87, 76, 4, 5, '#ffe27a');
+  } else if(k === 'lesson:int'){
+    rect(0, 0, W, H, '#f4ead6'); rect(120, 14, 40, 36, '#8f6f4d'); rect(123, 17, 34, 30, '#8fd0ff');
+    g.save(); g.globalAlpha = .25; ell(60, 78, 30, 26, '#ffe27a'); g.restore();
+    actPet(tt*2, { x:92 });
+    rect(20, 88, 150, 10, '#a8703a'); rect(24, 98, 6, 32, '#8a5a35'); rect(160, 98, 6, 32, '#8a5a35');
+    rect(70, 76, 40, 14, '#ffffff'); rect(90, 76, 1, 14, '#8a8aa0'); for(let i = 0; i < 4; i++){ rect(74, 79 + i*3, 12, 1, '#b8b8c8'); rect(94, 79 + i*3, 12, 1, '#b8b8c8'); }
+    const f = md(tt*1.2, 1); rect(90, 76, Math.round(18*Math.sin(f*Math.PI)), 14, '#f2f2f8');
+    rect(30, 62, 2, 26, '#444466'); ell(31, 60, 9, 6, '#ffd23f');
+  } else if(k === 'lesson:str'){
+    rect(0, 0, W, 54, '#bfe6ff'); rect(0, 54, W, H - 54, '#c0674a');
+    for(let i = 0; i < 4; i++){ rect(0, 70 + i*14, W, 2, '#ffffff'); }
+    for(let i = 0; i < 8; i++) rect(md(i*30 - tt*140, 250) - 30, 62, 3, 70, 'rgba(255,255,255,.35)');
+    actPet(tt*6, { x:90 });
+    for(let i = 0; i < 4; i++) rect(60 - i*8 - md(tt*80, 12), 76 + i*7, 10, 1, '#ffffff');
+    ell(168, 22, 12, 12, '#ffffff'); rect(168, 14, 1, 8, '#2a2a4e'); rect(168, 22, 5, 1, '#2a2a4e');
+  } else if(k === 'lesson:skill'){
+    rect(0, 0, W, H, '#e9d6b4'); rect(0, 60, W, 6, '#d4bd94'); for(let i = 0; i < 4; i++){ rect(14 + i*40, 20, 3, 14 + i*2, '#8a8fa8'); }
+    actPet(tt*3, { x:78, sy:1 - .05*Math.abs(Math.sin(tt*8)) });
+    rect(40, 92, 120, 10, '#a8703a'); rect(46, 102, 6, 30, '#8a5a35'); rect(148, 102, 6, 30, '#8a5a35');
+    const sw = Math.sin(tt*8), hx = 106 + Math.round(sw*3);
+    rect(hx, 70 - Math.round(Math.max(0, sw)*8), 2, 22, '#8a5a35'); rect(hx - 5, 66 - Math.round(Math.max(0, sw)*8), 12, 6, '#9aa0b5');
+    rect(120, 86, 14, 6, '#d9a05b'); if(p > .55){ ell(130, 84, 7, 5, '#f0c27a'); ell(135, 80, 3, 3, '#f0c27a'); pattern(PAT.star, 128, 70, '#ffd23f'); }
+    if(sw > .6) pattern(PAT.spark, 118 + Math.round(Math.random()*8), 82, '#ffe27a');
+  } else if(k === 'lesson:brave'){
+    rect(0, 0, W, H, '#cfe9ff'); ell(40, 76, 60, 40, '#8fb3a0'); ell(150, 70, 70, 50, '#7aa28e'); ell(110, 96, 90, 36, '#6c9a7c');
+    pattern(['0000100','0001110','0011111','0111111'], 20, 52, '#ffffff'); pattern(['00010','00111','01111'], 160, 40, '#ffffff');
+    for(let i = 0; i < 8; i++) rect(20 + i*18, 100 - i*6, 18, 4, '#b98a5e');
+    const px = 28 + p*112, fl = 104 - p*42;
+    actPet(tt*5, { x:px, floor:fl, scale:.8 });
+    rect(152, 46, 2, 18, '#8a5a35'); rect(154, 46, 12, 8, '#e5484d');
+  } else if(k === 'lesson:disc'){
+    rect(0, 0, W, H, '#f5efe0'); rect(14, 12, 104, 46, '#2f5f4a'); rect(14, 12, 104, 2, '#8a5a35'); rect(14, 56, 104, 2, '#8a5a35');
+    pattern(PAT.heart, 30, 28, '#ffffff'); pattern(PAT.star, 52, 26, '#ffd23f'); rect(70, 36, 36, 2, '#ffffff'); rect(70, 44, 24, 2, '#ffffff');
+    rect(0, 104, W, 28, '#e6c79b');
+    const bow = Math.max(0, Math.sin(tt*3));
+    actPet(tt*2, { x:100, rot:-.5*bow, sy:1 - .04*bow });
+    if(bow < .2){ rect(118, 56, 34, 16, '#ffffff'); rect(120, 72, 4, 4, '#ffffff'); pattern(PAT.heart, 130, 60, '#ff7aa8'); }
+    if(Math.floor(tt*2)%2 === 0) pattern(PAT.star, 150, 30, '#ffd23f');
+  } else if(k === 'feed' || k === 'snack'){
+    drawRoom(ctx, false);
+    anim.eat = .25;
+    actPet(tt*3, { x:78, sy:1 + .04*Math.sin(tt*16) });
+    ell(112, 106, 13, 5, '#c0504d'); ell(112, 104, 11, 3, '#e8d6a8');
+    const left = 1 - p;
+    if(k === 'feed') ell(112, 102, 9*left + 1, 4*left + 1, '#d9a05b'); else { ell(112, 101, 7*left + 1, 5*left + 1, '#f4a3b5'); ell(112, 97, 2*left + 1, 2*left + 1, '#e5484d'); }
+    if(Math.floor(tt*4)%2 === 0) pattern(PAT.heart, 90, 56, '#ff5a7a');
+  } else if(k === 'med'){
+    drawRoom(ctx, false);
+    actPet(tt*2, { x:84, mood:p < .5 ? 'sick' : 'happy' });
+    if(p < .5){ const py = 40 + p*2*30; rect(112, py, 8, 4, '#e5484d'); rect(116, py, 4, 4, '#ffffff'); rect(106, 20, 22, 14, '#9bd4f6'); rect(110, 14, 14, 6, '#ffffff'); }
+    else { for(let i = 0; i < 6; i++) pattern(PAT.spark, 70 + i*10, 50 + 8*Math.sin(tt*6 + i) - (p - .5)*30, '#7fe6a0'); pattern(['00100','00100','11111','00100','00100'], 114, 52, '#e5484d'); }
+  } else if(k === 'clean'){
+    drawRoom(ctx, false);
+    actPet(tt*3, { x:90, sy:1 + .03*Math.sin(tt*12) });
+    for(let i = 0; i < 16; i++){ const bx = 40 + (i*37)%110 + Math.round(3*Math.sin(tt*3 + i)), by = 110 - md(tt*30 + i*23, 90); ell(bx, by, 3 + i%3, 3 + i%3, 'rgba(255,255,255,.55)'); pattern(PAT.spark, bx - 1, by - 1, '#ffffff'); }
+  }
+  if(p >= 1) finishActivity();
+}
+
 let prevFrame = 0;
 function frame(now){
   const t = (now - t0)/1000, dt = Math.min(.1, (now - (prevFrame || now))/1000); prevFrame = now;
@@ -1280,6 +1417,8 @@ function frame(now){
       pparts = pparts.filter(p => (p.life -= dt) > 0);
       pparts.forEach(p => { p.y += p.vy*dt; pattern(PAT[p.kind], p.x - 2, p.y - 2, PCOL[p.kind], pctx); });
     }
+  } else if(S && activity && S === ME){
+    drawActivity(t);
   } else if(S){
     drawRoom(ctx, S.sleeping);
     if(anim.eat > 0) anim.eat -= dt;
@@ -1324,6 +1463,7 @@ function render(){
     let off = (egg || other) && k !== 'menu';
     if(k === 'menu') off = other || S.preview;
     if(!egg && sl && ['feed','snack','play','lesson','job','scold'].includes(k)) off = true;
+    if(activity) off = true;
     b.disabled = off;
     b.classList.toggle('need', !!need[k] && !off);
   });
@@ -1336,7 +1476,7 @@ function render(){
 /* ---------- 입력 ---------- */
 $('#grid').addEventListener('click', e => { const b = e.target.closest('[data-a]'); if(b && !b.disabled) act(b.dataset.a); });
 cv.addEventListener('pointerdown', e => {
-  if(!S || S.preview || S !== ME) return;
+  if(!S || S.preview || S !== ME || activity) return;
   const r = cv.getBoundingClientRect();
   const x = (e.clientX - r.left)*W/r.width, y = (e.clientY - r.top)*H/r.height;
   const i = S.poops.findIndex(px => Math.abs(px - x) < 9 && y > FLOOR - 2);
@@ -1640,6 +1780,7 @@ setInterval(() => {
   const dt = (now - lastTick)/1000; lastTick = now;
   if(!ME || ME.preview) return;
   tickAll(dt); render();
+  if(activity && performance.now() - activity.t0 >= activity.dur) finishActivity();
   if(S === ME && ME.ended && !ME.endSeen && $('#backdrop').hidden) showEnding();
   if(now - lastSave > 5000){ save(false); lastSave = now; }
   if(cloudRef && ((dirty && now - lastPush > 3000) || now - lastPush > 90000)) pushDb();
