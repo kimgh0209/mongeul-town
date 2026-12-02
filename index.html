@@ -228,7 +228,7 @@ input[type=text]{font:inherit; font-size:1.05rem; width:100%; padding:11px 14px;
 'use strict';
 const DAY = 86400;               // 게임 하루 = 진짜 하루(24시간)
 const EGG_SEC = 300;             // 알은 5분 뒤에 깨어나요 (눌러 주면 빨라져요)
-const STAGE_AT = { child:2*DAY, teen:5*DAY, adult:9*DAY };   // 아기 2일, 꼬마 3일, 청소년 4일, 그다음부터 어른
+const STAGE_AT = { child:6*DAY, teen:16*DAY, adult:30*DAY };   // 아기 6일, 꼬마 10일, 청소년 14일 = 한 달, 그다음부터 어른
 const AWAY_CAP = 12*3600;        // 자리를 비운 동안 줄어드는 상태는 최대 12시간치만 반영해요
 const isNight = () => { const h = new Date().getHours(); return h >= 21 || h < 6; };   // 방 창문도 진짜 시간을 따라가요
 const SAVE = 'mongeul-pet-v1';
@@ -346,7 +346,7 @@ function fresh(species, name, preview){
   const s = { name, species, stage:'egg', eggT:0, age:0,
     full:70, joy:70, energy:85, clean:95, health:100, sick:false, sleeping:false,
     poops:[], digest:0, poopT:0, int:0, str:0, cha:0, skill:0, brave:0, disc:0,
-    coins:30, jobs:{}, tantrum:0, tantCd:7200, ver:2,
+    coins:30, jobs:{}, tantrum:0, tantCd:7200, ver:3,
     mistakes:0, type:null, ended:false, endSeen:false, preview:!!preview, last:Date.now() };
   const a = SPECIES[species].aff; if(a) s[a] += 2;
   return s;
@@ -362,7 +362,7 @@ function migrate(s){
   if(s.type === 'hero') s.type = 'guardian';
   if(s.type && !CAREERS[s.type]) s.type = 'plain';
   if(!s.ver){                                       // 예전 5분짜리 하루로 키우던 친구는 같은 단계에 맞춰 옮겨요
-    s.ver = 2;
+    s.ver = 3;
     if(s.stage === 'egg') s.eggT = (s.eggT || 0)*(EGG_SEC/20);
     else {
       const a = s.age || 0, old = [[0,300,0,STAGE_AT.child],[300,750,STAGE_AT.child,STAGE_AT.teen],[750,1350,STAGE_AT.teen,STAGE_AT.adult]];
@@ -370,6 +370,13 @@ function migrate(s){
       else { const r = old.find(o => a < o[1]) || old[2]; s.age = r[2] + (a - r[0])/(r[1] - r[0])*(r[3] - r[2]); }
     }
     s.tantCd = 7200; s.tantrum = 0; s.allowDay = Math.floor((s.age || 0)/DAY);
+  } else if(s.ver < 3){                             // 9일 만에 어른이 되던 시절의 친구는 한 달 기준으로 옮겨요
+    s.ver = 3;
+    if(s.stage !== 'egg'){
+      const a = s.age || 0, D = DAY;
+      s.age = a < 2*D ? a*3 : a < 5*D ? 6*D + (a - 2*D)*10/3 : a < 9*D ? 16*D + (a - 5*D)*14/4 : Math.max(STAGE_AT.adult, a + 21*D);
+      s.allowDay = Math.floor(s.age/D);
+    }
   }
   return s;
 }
@@ -703,13 +710,13 @@ function fmtDur(sec){
 function openGrowth(){
   const cur = S.stage, age = S.age;
   const row = (st, name, range, note) => '<div class="opt"' + (cur === st ? ' style="border-color:var(--accent)"' : '') + '><div><b>' + name + (cur === st ? ' (지금)' : '') + '</b><small>' + note + '</small></div><em>' + range + '</em></div>';
-  const tail = cur === 'egg' ? '알에서 어른까지는 약 9일이 걸려요.' : '지금은 ' + STAGE_KO[cur] + ' ' + (Math.floor(age/DAY) + 1) + '일째예요.' + (cur === 'adult' ? '' : ' 어른이 되기까지 ' + fmtDur(STAGE_AT.adult - age) + ' 남았어요.');
+  const tail = cur === 'egg' ? '알에서 어른까지는 약 한 달(30일)이 걸려요.' : '지금은 ' + STAGE_KO[cur] + ' ' + (Math.floor(age/DAY) + 1) + '일째예요.' + (cur === 'adult' ? '' : ' 어른이 되기까지 ' + fmtDur(STAGE_AT.adult - age) + ' 남았어요.');
   openSheet('<h2>자라는 순서</h2><p class="ink">게임 시간은 우리가 쓰는 진짜 시간과 같아요. 하루는 진짜 하루(24시간)이고, 앱을 닫아 둬도 시간은 흘러요.</p>' +
     row('egg', '알', '5분', '알을 눌러 주면 더 빨리 깨어나요') +
-    row('baby', '아기', '1~2일째', '2일간. 먹이와 약이 공짜예요. 아직 일과 수업은 못 해요') +
-    row('child', '꼬마', '3~5일째', '3일간. 수업과 알바를 시작해요. 하루마다 용돈 20코인') +
-    row('teen', '청소년', '6~9일째', '4일간. 돈을 더 많이 벌고 능력치를 마지막까지 키워요') +
-    row('adult', '어른', '10일째부터', '직업이 정해지고, 그 뒤로도 계속 함께 지낼 수 있어요') +
+    row('baby', '아기', '1~6일째', '6일간. 먹이와 약이 공짜예요. 아직 일과 수업은 못 해요') +
+    row('child', '꼬마', '7~16일째', '10일간. 수업과 알바를 시작해요. 하루마다 용돈 20코인') +
+    row('teen', '청소년', '17~30일째', '14일간. 돈을 더 많이 벌고 능력치를 마지막까지 키워요') +
+    row('adult', '어른', '31일째부터', '직업이 정해지고, 그 뒤로도 계속 함께 지낼 수 있어요') +
     '<p class="ink">' + tail + '</p><button class="btn" data-close>닫기</button>');
 }
 function openMenu(){
@@ -717,7 +724,7 @@ function openMenu(){
   openSheet(
     '<h2>메뉴</h2>' +
     '<div class="tips">' +
-      '<span>게임 시간은 진짜 시간과 같아요. 아기 2일, 꼬마 3일, 청소년 4일을 지나 10일째부터 어른이에요. 자세한 순서는 아래 버튼에서 볼 수 있어요.</span>' +
+      '<span>게임 시간은 진짜 시간과 같아요. 아기 6일, 꼬마 10일, 청소년 14일을 지나 31일째부터 어른이에요. 알에서 어른까지 합쳐서 한 달이에요. 자세한 순서는 아래 버튼에서 볼 수 있어요.</span>' +
       '<span>수업과 알바로 능력치를 키워요. 무엇을 많이 했는지에 따라 어른이 되었을 때 직업이 달라져요.</span>' +
       '<span>아기일 때는 먹이와 약이 공짜예요. 꼬마와 청소년은 진짜 하루가 지날 때마다 용돈 20코인을 받아요. 약값이 없을 땐 재우면 천천히 나아요.</span>' +
       '<span>가끔 떼를 써요. 제때 타이르지 않으면 실수가 쌓이고, 어른이 되었을 때 모습이 달라져요.</span>' +
