@@ -212,7 +212,11 @@ input[type=text]{font:inherit; font-size:1.05rem; width:100%; padding:11px 14px;
 <script>
 (() => {
 'use strict';
-const DAY = 300;                 // 게임 하루 = 실제 5분
+const DAY = 86400;               // 게임 하루 = 진짜 하루(24시간)
+const EGG_SEC = 300;             // 알은 5분 뒤에 깨어나요 (눌러 주면 빨라져요)
+const STAGE_AT = { child:2*DAY, teen:5*DAY, adult:9*DAY };   // 아기 2일, 꼬마 3일, 청소년 4일, 그다음부터 어른
+const AWAY_CAP = 12*3600;        // 자리를 비운 동안 줄어드는 상태는 최대 12시간치만 반영해요
+const isNight = () => { const h = new Date().getHours(); return h >= 21 || h < 6; };   // 방 창문도 진짜 시간을 따라가요
 const SAVE = 'mongeul-pet-v1';
 const W = 192, H = 132, FLOOR = 104;
 const PW = 288, PH = 180;
@@ -328,7 +332,7 @@ function fresh(species, name, preview){
   const s = { name, species, stage:'egg', eggT:0, age:0,
     full:70, joy:70, energy:85, clean:95, health:100, sick:false, sleeping:false,
     poops:[], digest:0, poopT:0, int:0, str:0, cha:0, skill:0, brave:0, disc:0,
-    coins:30, jobs:{}, tantrum:0, tantCd:150,
+    coins:30, jobs:{}, tantrum:0, tantCd:7200, ver:2,
     mistakes:0, type:null, ended:false, endSeen:false, preview:!!preview, last:Date.now() };
   const a = SPECIES[species].aff; if(a) s[a] += 2;
   return s;
@@ -343,6 +347,16 @@ function migrate(s){
   if(s.type === 'sage') s.type = 'scholar';
   if(s.type === 'hero') s.type = 'guardian';
   if(s.type && !CAREERS[s.type]) s.type = 'plain';
+  if(!s.ver){                                       // 예전 5분짜리 하루로 키우던 친구는 같은 단계에 맞춰 옮겨요
+    s.ver = 2;
+    if(s.stage === 'egg') s.eggT = (s.eggT || 0)*(EGG_SEC/20);
+    else {
+      const a = s.age || 0, old = [[0,300,0,STAGE_AT.child],[300,750,STAGE_AT.child,STAGE_AT.teen],[750,1350,STAGE_AT.teen,STAGE_AT.adult]];
+      if(a >= 1350) s.age = Math.max(STAGE_AT.adult, a);
+      else { const r = old.find(o => a < o[1]) || old[2]; s.age = r[2] + (a - r[0])/(r[1] - r[0])*(r[3] - r[2]); }
+    }
+    s.tantCd = 7200; s.tantrum = 0; s.allowDay = Math.floor((s.age || 0)/DAY);
+  }
   return s;
 }
 function load(){
@@ -360,13 +374,13 @@ function save(cloudToo = true){
 function stageOf(s){
   if(s.stage === 'egg') return 'egg';
   const a = s.age;
-  return a < DAY ? 'baby' : a < DAY*2.5 ? 'child' : a < DAY*4.5 ? 'teen' : 'adult';
+  return a < STAGE_AT.child ? 'baby' : a < STAGE_AT.teen ? 'child' : a < STAGE_AT.adult ? 'teen' : 'adult';
 }
-function step(dt){
+function step(dt, away){
   const s = S;
   if(s.stage === 'egg'){
     s.eggT += dt;
-    if(s.eggT >= 20) hatch();
+    if(s.eggT >= EGG_SEC) hatch();
     return;
   }
   s.age += dt;
@@ -374,51 +388,52 @@ function step(dt){
   const dn = Math.floor(s.age/DAY);                 // 하루가 지날 때마다 어른이 되기 전까지 용돈을 받아요
   if(dn > (s.allowDay || 0)){
     s.allowDay = dn;
-    if(s.stage !== 'adult'){ s.coins += 8; say('용돈 8코인을 받았어요!', 4); }
+    if(s.stage !== 'adult'){ s.coins += 20; say('용돈 20코인을 받았어요!', 4); }
   }
-  s.full = clamp(s.full - dt*(sl?0.05:0.2));
-  s.joy  = clamp(s.joy  - dt*(sl?0.02:0.12));
+  s.full = clamp(s.full - dt*(sl?0.00083:0.00333));
+  s.joy  = clamp(s.joy  - dt*(sl?0.00056:0.00222));
   if(sl){
-    s.energy = clamp(s.energy + dt*0.55);
+    s.energy = clamp(s.energy + dt*0.00833);
     if(s.energy >= 100 && !s.sick){ s.sleeping = false; say('잘 잤어요! 기운이 가득해요.', 4); }
   } else {
-    s.energy = clamp(s.energy - dt*0.1);
+    s.energy = clamp(s.energy - dt*0.00139);
   }
   if(s.digest > 0){
     s.poopT += dt;
-    if(s.poopT >= 45){
+    if(s.poopT >= 2400){
       s.poopT = 0; s.digest--;
       if(s.poops.length < 4) s.poops.push(Math.round(24 + Math.random()*144));
     }
   }
-  s.clean = clamp(s.clean - dt*(0.04 + s.poops.length*0.07));
-  if(!sl && s.stage !== 'baby'){
+  s.clean = clamp(s.clean - dt*(0.00083 + s.poops.length*0.0019));
+  if(!sl && s.stage !== 'baby' && !away){
     if(s.tantrum > 0){
       s.tantrum -= dt;
       if(s.tantrum <= 0){ s.tantrum = 0; s.mistakes++; s.joy = clamp(s.joy - 10); say('떼쓰다 지쳤어요. 기분이 안 좋아요.', 4); }
     } else {
       s.tantCd -= dt;
-      if(s.tantCd <= 0){ s.tantrum = 60; s.tantCd = 180 + Math.random()*180; say(jp(s.name,'이','가') + ' 떼를 써요! 타일러 주세요.', 5); }
+      if(s.tantCd <= 0){ s.tantrum = 1800; s.tantCd = 10800 + Math.random()*10800; say(jp(s.name,'이','가') + ' 떼를 써요! 타일러 주세요.', 5); }
     }
   }
   const bad = (s.full<10) + (s.clean<20) + (s.poops.length>=3) + (s.energy<8);
   if(bad > 0){
-    s.health = clamp(s.health - dt*0.12*bad, 5, 100);
+    s.health = clamp(s.health - dt*0.0011*bad, 5, 100);
   } else if(!s.sick){
-    s.health = clamp(s.health + dt*0.06, 5, 100);
+    s.health = clamp(s.health + dt*0.00167, 5, 100);
   } else if(sl){                                        // 약이 없어도 푹 자면 천천히 나아요
-    s.health = clamp(s.health + dt*0.12, 5, 100);
+    s.health = clamp(s.health + dt*0.0056, 5, 100);
     if(s.health >= 70){ s.sick = false; s.sleeping = false; say('푹 자고 나니 몸이 가벼워요!', 5); }
   }
   if(s.health < 40 && !s.sick){
-    s.sick = true; s.mistakes++;
+    s.sick = true; if(!away) s.mistakes++;
     say('몸이 안 좋아 보여요. 약이 필요해요!', 5);
   }
   checkStage();
 }
-function advance(total){
-  total = Math.min(total, 1800);       // 자리를 비워도 최대 30분치만 흐름
-  while(total > 0){ const d = Math.min(5, total); step(d); total -= d; }
+function advance(total, away = false){
+  // 나이는 진짜 시간만큼 먹고, 배고픔 같은 상태는 자리를 비운 동안 최대 12시간치만 줄어요
+  if(S.stage !== 'egg' && total > AWAY_CAP){ S.age += total - AWAY_CAP; total = AWAY_CAP; checkStage(); }
+  while(total > 0){ const d = Math.min(30, total); step(d, away); total -= d; }
 }
 function hatch(){
   S.stage = 'baby'; S.age = 0;
@@ -442,7 +457,7 @@ function finishUp(){
 /* ---------- 말풍선 ---------- */
 function say(text, secs = 3){ if(quiet) return; tmpMsg = text; tmpUntil = performance.now() + secs*1000; renderSay(); }
 function autoMsg(){
-  if(S.stage === 'egg') return S.preview ? '새 친구를 기다리고 있어요.' : S.eggT > 14 ? '알에 금이 갔어요! 곧 나올 것 같아요.' : '알이 따뜻해요. 살짝 눌러 보세요.';
+  if(S.stage === 'egg') return S.preview ? '새 친구를 기다리고 있어요.' : S.eggT > EGG_SEC*.9 ? '알에 금이 갔어요! 곧 나올 것 같아요.' : '알이 따뜻해요. 살짝 눌러 보세요.';
   if(S.sleeping) return '쿨쿨… 자고 있어요.';
   if(S.sick) return (S.stage !== 'baby' && S.coins < COST.med) ? '몸이 안 좋아요. 약값이 모자라면 재워 주세요.' : '몸이 안 좋아요. 약을 주세요.';
   if(S.tantrum > 0) return '떼를 써요! 타일러 주세요.';
@@ -666,16 +681,33 @@ function openIntro(){
     ME = S = fresh(sp, n); V = null; viewId = null; save(); closeSheet(); startUp();
   };
 }
+function fmtDur(sec){
+  sec = Math.max(0, Math.round(sec));
+  const d = Math.floor(sec/DAY), h = Math.floor((sec % DAY)/3600), m = Math.floor((sec % 3600)/60);
+  return d > 0 ? d + '일 ' + h + '시간' : h > 0 ? h + '시간 ' + m + '분' : Math.max(1, m) + '분';
+}
+function openGrowth(){
+  const cur = S.stage, age = S.age;
+  const row = (st, name, range, note) => '<div class="opt"' + (cur === st ? ' style="border-color:var(--accent)"' : '') + '><div><b>' + name + (cur === st ? ' (지금)' : '') + '</b><small>' + note + '</small></div><em>' + range + '</em></div>';
+  const tail = cur === 'egg' ? '알에서 어른까지는 약 9일이 걸려요.' : '지금은 ' + STAGE_KO[cur] + ' ' + (Math.floor(age/DAY) + 1) + '일째예요.' + (cur === 'adult' ? '' : ' 어른이 되기까지 ' + fmtDur(STAGE_AT.adult - age) + ' 남았어요.');
+  openSheet('<h2>자라는 순서</h2><p class="ink">게임 시간은 우리가 쓰는 진짜 시간과 같아요. 하루는 진짜 하루(24시간)이고, 앱을 닫아 둬도 시간은 흘러요.</p>' +
+    row('egg', '알', '5분', '알을 눌러 주면 더 빨리 깨어나요') +
+    row('baby', '아기', '1~2일째', '2일간. 먹이와 약이 공짜예요. 아직 일과 수업은 못 해요') +
+    row('child', '꼬마', '3~5일째', '3일간. 수업과 알바를 시작해요. 하루마다 용돈 20코인') +
+    row('teen', '청소년', '6~9일째', '4일간. 돈을 더 많이 벌고 능력치를 마지막까지 키워요') +
+    row('adult', '어른', '10일째부터', '직업이 정해지고, 그 뒤로도 계속 함께 지낼 수 있어요') +
+    '<p class="ink">' + tail + '</p><button class="btn" data-close>닫기</button>');
+}
 function openMenu(){
   if(!S || S.preview || S !== ME) return;
   openSheet(
     '<h2>메뉴</h2>' +
     '<div class="tips">' +
-      '<span>실제 5분이 게임 속 하루예요. 아기, 꼬마, 청소년을 거쳐 약 23분 뒤에 어른이 돼요.</span>' +
+      '<span>게임 시간은 진짜 시간과 같아요. 아기 2일, 꼬마 3일, 청소년 4일을 지나 10일째부터 어른이에요. 자세한 순서는 아래 버튼에서 볼 수 있어요.</span>' +
       '<span>수업과 알바로 능력치를 키워요. 무엇을 많이 했는지에 따라 어른이 되었을 때 직업이 달라져요.</span>' +
-      '<span>아기일 때는 먹이와 약이 공짜예요. 꼬마와 청소년은 하루가 지날 때마다 용돈 8코인을 받아요. 약값이 없을 땐 재우면 천천히 나아요.</span>' +
+      '<span>아기일 때는 먹이와 약이 공짜예요. 꼬마와 청소년은 진짜 하루가 지날 때마다 용돈 20코인을 받아요. 약값이 없을 땐 재우면 천천히 나아요.</span>' +
       '<span>가끔 떼를 써요. 제때 타이르지 않으면 실수가 쌓이고, 어른이 되었을 때 모습이 달라져요.</span>' +
-      '<span>앱을 닫아도 시간은 흘러요. 단, 자리를 비운 시간은 최대 30분까지만 반영돼요.</span>' +
+      '<span>앱을 닫아도 시간은 흘러요. 나이는 그대로 먹지만, 배고픔 같은 상태는 자리를 비운 동안 최대 12시간치만 줄어요.</span>' +
       '<span>아기는 모자와 턱받이를, 꼬마는 새싹을, 청소년은 머리띠를 해요. 어른이 되면 직업에 맞는 모자와 소품이 생겨요.</span>' +
       '<span>' + (IS_ART ? '캐릭터 그림은 공식 그림이에요. 이 링크는 가족끼리만 공유해 주세요.' : '캐릭터 그림은 공식 그림이라 이 게임에 담지 않고 가족보드와 같은 곳에서 불러와요. 가족 코드를 모르는 사람에게는 우리 가족 친구가 보이지 않아요.') + '</span>' +
       '<span>' + (cloudRef ? (cloudRO ? '가족과 연결됨: 지금은 보기만 할 수 있어요. 내 친구가 가족에게 보이려면 기여자 권한이 필요해요.' : '가족과 연결됨: 놀러가기 탭에서 같은 곳으로 놀러 가면 가족과 함께 모여요.') : (FB_CFG ? '지금은 혼자 키우는 중이에요. 아래에서 가족 코드를 연결하면 가족과 만나요.' : '지금은 혼자 키우는 중이에요. 가족과 함께 보려면 이 페이지를 공유받아 기여자 권한으로 열어야 해요.')) + '</span>' +
@@ -683,7 +715,8 @@ function openMenu(){
     (FB_CFG ? '<div class="row"><button class="btn ghost" id="famCopy">' + (fam && fam.code ? '가족 링크 복사' : '가족 연결하기') + '</button>' + (fam && fam.code ? '<button class="btn ghost" id="famChange">연결 바꾸기</button>' : '') + '</div>' : '') +
     '<label class="sub" for="renameInput">이름 바꾸기</label>' +
     '<input type="text" id="renameInput" maxlength="8" value="' + escapeHtml(S.name) + '" autocomplete="off">' +
-    '<div class="row"><button class="btn ghost" id="renameBtn">이름 저장</button><button class="btn ghost" id="skipBtn">하루 건너뛰기</button></div>' +
+    '<button class="btn ghost" id="growBtn">자라는 순서 보기</button>' +
+    '<div class="row"><button class="btn ghost" id="renameBtn">이름 저장</button><button class="btn ghost" id="skipBtn">하루 건너뛰기(시험용)</button></div>' +
     '<button class="btn danger" id="resetBtn">새 알로 다시 시작</button>' +
     '<button class="btn ghost" data-close>닫기</button>'
   );
@@ -693,9 +726,10 @@ function openMenu(){
     (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(() => { e.target.textContent = '복사했어요'; }, () => { e.target.textContent = link; });
   };
   if($('#famChange')) $('#famChange').onclick = () => openFamily(() => location.reload());
+  $('#growBtn').onclick = openGrowth;
   $('#renameBtn').onclick = () => { S.name = ($('#renameInput').value || '').trim() || S.name; save(); closeSheet(); render(); };
   $('#skipBtn').onclick = () => {
-    if(S.stage === 'egg'){ S.eggT = 20; hatch(); closeSheet(); save(); render(); return; }
+    if(S.stage === 'egg'){ S.eggT = EGG_SEC; hatch(); closeSheet(); save(); render(); return; }
     S.age += DAY; S.full = Math.max(30, S.full - 15); S.joy = Math.max(30, S.joy - 10);
     checkStage(); save(); closeSheet(); render(); say('하루가 지났어요.');
   };
@@ -959,7 +993,7 @@ function drawPet(t, g, opt){
 function drawPetLocal(t, g, opt, st, sp){
   const P = SPECIES[sp].pal;
   if(st === 'egg'){
-    const crack = (opt.eggT != null ? opt.eggT : S.eggT) > 14;
+    const crack = (opt.eggT != null ? opt.eggT : S.eggT) > EGG_SEC*.9;
     const wob = reduced ? 0 : Math.round(Math.sin(t*(crack ? 16 : 3) + anim.wobble*10)*(crack ? 2 : 1));
     ell(0, 1, 14, 3, 'rgba(0,0,0,.18)', g);
     ell(wob, -19, 15, 19, '#fffaf0', g);
@@ -1420,7 +1454,7 @@ function frame(now){
   } else if(S && activity && S === ME){
     drawActivity(t);
   } else if(S){
-    drawRoom(ctx, S.sleeping);
+    drawRoom(ctx, S.sleeping || isNight());
     if(anim.eat > 0) anim.eat -= dt;
     if(anim.happy > 0) anim.happy -= dt;
     if(S.stage !== 'egg' && !S.sleeping){
@@ -1434,6 +1468,7 @@ function frame(now){
     parts = parts.filter(p => (p.life -= dt) > 0);
     parts.forEach(p => { p.y += p.vy*dt; pattern(PAT[p.kind], p.x - 2, p.y - 2, PCOL[p.kind]); });
     if(S.sleeping){ ctx.fillStyle = 'rgba(14,16,60,.42)'; ctx.fillRect(0, 0, W, H); }
+    else if(isNight()){ ctx.fillStyle = 'rgba(14,16,60,.2)'; ctx.fillRect(0, 0, W, H); }
   }
   requestAnimationFrame(frame);
 }
@@ -1449,7 +1484,7 @@ function render(){
   const day = Math.floor(S.age/DAY) + 1;
   $('#title').textContent = S.preview ? '몽글 마을' : S.name;
   const other = S !== ME, who = other ? nm(viewId) + '의 ' : '';
-  $('#sub').textContent = S.preview ? '새 친구 만나기' : who + SPECIES[S.species].ko + ' · ' + (S.stage === 'egg' ? '알 품는 중' : STAGE_KO[S.stage] + ' · ' + day + '일째');
+  $('#sub').textContent = S.preview ? '새 친구 만나기' : who + SPECIES[S.species].ko + ' · ' + (S.stage === 'egg' ? '알 품는 중' : STAGE_KO[S.stage] + ' · ' + day + '일째' + (S.stage !== 'adult' ? ' · 어른까지 ' + fmtDur(STAGE_AT.adult - S.age) : ''));
   const chip = $('#typeChip');
   if(S.type && CAREERS[S.type] && S.stage === 'adult'){ chip.hidden = false; chip.textContent = CAREERS[S.type].ko; } else chip.hidden = true;
   const coin = $('#coin');
@@ -1481,7 +1516,7 @@ cv.addEventListener('pointerdown', e => {
   const x = (e.clientX - r.left)*W/r.width, y = (e.clientY - r.top)*H/r.height;
   const i = S.poops.findIndex(px => Math.abs(px - x) < 9 && y > FLOOR - 2);
   if(i >= 0){ S.poops.splice(i, 1); S.clean = clamp(S.clean + 6); burst(x, y - 6, 'spark', 3); say('치웠어요!'); save(); render(); return; }
-  if(S.stage === 'egg'){ S.eggT += 1.5; anim.wobble = Math.random(); say('알이 꿈틀했어요!'); render(); return; }
+  if(S.stage === 'egg'){ S.eggT += 8; anim.wobble = Math.random(); say('알이 꿈틀했어요!'); render(); return; }
   if(Math.abs(x - pet.x) < 30 && y > 40 && y < FLOOR + 6){
     if(S.sleeping){ say('쿨쿨… (깨우지 말아요)'); return; }
     S.joy = clamp(S.joy + 2); anim.happy = 1.2; burst(pet.x, FLOOR - 36, 'heart', 2);
@@ -1537,8 +1572,8 @@ const nm = id => names[id] || (id === myId ? '나' : '가족');
 // 내 친구와, 구경 중인 가족 친구를 함께 흘려보내요 (구경 중인 쪽은 화면에 말과 효과를 내지 않아요)
 function tickAll(dt){
   const shown = S;
-  if(ME && !ME.preview){ S = ME; quiet = (ME !== shown); advance(dt); }
-  if(V){ S = V; quiet = true; advance(dt); }
+  if(ME && !ME.preview){ S = ME; quiet = (ME !== shown); advance(dt, dt > 120); }
+  if(V){ S = V; quiet = true; advance(dt, dt > 120); }
   S = shown; quiet = false;
 }
 // 가족이 마지막으로 저장한 상태에서 지금까지 흐른 시간만큼 이어서 계산해요
@@ -1546,7 +1581,7 @@ function projected(data){
   const c = migrate(JSON.parse(JSON.stringify(data)));
   c._src = data.last;
   const shown = S; S = c; quiet = true;
-  advance((Date.now() - (c.last || Date.now()))/1000);
+  advance((Date.now() - (c.last || Date.now()))/1000, true);
   S = shown; quiet = false;
   return c;
 }
@@ -1767,7 +1802,7 @@ $('#backBtn').addEventListener('click', () => selectMember(myId));
 /* ---------- 시작 ---------- */
 function startUp(){
   S = ME;
-  if(ME.last){ advance((Date.now() - ME.last)/1000); }
+  if(ME.last){ advance((Date.now() - ME.last)/1000, true); }
   lastTick = Date.now();
   render(); renderStrip();
 }
