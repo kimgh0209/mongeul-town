@@ -1,0 +1,19 @@
+{
+  "rules": {
+    "families": {
+      "$code": {
+        ".read": "auth != null",
+        "pets": {
+          "$uid": { ".write": "auth != null && auth.uid === $uid" }
+        },
+        "presence": {
+          "$uid": { ".write": "auth != null && auth.uid === $uid" }
+        },
+        "emotes": {
+          ".write": "auth != null",
+          ".indexOn": ["ts"]
+        }
+      }
+    }
+  }
+}
