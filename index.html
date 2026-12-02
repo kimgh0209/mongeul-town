@@ -384,11 +384,16 @@ function step(dt){
   }
   s.age += dt;
   const sl = s.sleeping;
+  const dn = Math.floor(s.age/DAY);                 // 하루가 지날 때마다 어른이 되기 전까지 용돈을 받아요
+  if(dn > (s.allowDay || 0)){
+    s.allowDay = dn;
+    if(s.stage !== 'adult'){ s.coins += 8; say('용돈 8코인을 받았어요!', 4); }
+  }
   s.full = clamp(s.full - dt*(sl?0.05:0.2));
   s.joy  = clamp(s.joy  - dt*(sl?0.02:0.12));
   if(sl){
     s.energy = clamp(s.energy + dt*0.55);
-    if(s.energy >= 100){ s.sleeping = false; say('잘 잤어요! 기운이 가득해요.', 4); }
+    if(s.energy >= 100 && !s.sick){ s.sleeping = false; say('잘 잤어요! 기운이 가득해요.', 4); }
   } else {
     s.energy = clamp(s.energy - dt*0.1);
   }
@@ -414,6 +419,9 @@ function step(dt){
     s.health = clamp(s.health - dt*0.12*bad, 5, 100);
   } else if(!s.sick){
     s.health = clamp(s.health + dt*0.06, 5, 100);
+  } else if(sl){                                        // 약이 없어도 푹 자면 천천히 나아요
+    s.health = clamp(s.health + dt*0.12, 5, 100);
+    if(s.health >= 70){ s.sick = false; s.sleeping = false; say('푹 자고 나니 몸이 가벼워요!', 5); }
   }
   if(s.health < 40 && !s.sick){
     s.sick = true; s.mistakes++;
@@ -449,7 +457,7 @@ function say(text, secs = 3){ if(quiet) return; tmpMsg = text; tmpUntil = perfor
 function autoMsg(){
   if(S.stage === 'egg') return S.preview ? '새 친구를 기다리고 있어요.' : S.eggT > 14 ? '알에 금이 갔어요! 곧 나올 것 같아요.' : '알이 따뜻해요. 살짝 눌러 보세요.';
   if(S.sleeping) return '쿨쿨… 자고 있어요.';
-  if(S.sick) return '몸이 안 좋아요. 약을 주세요.';
+  if(S.sick) return (S.stage !== 'baby' && S.coins < COST.med) ? '몸이 안 좋아요. 약값이 모자라면 재워 주세요.' : '몸이 안 좋아요. 약을 주세요.';
   if(S.tantrum > 0) return '떼를 써요! 타일러 주세요.';
   if(S.poops.length) return '응가했어요! 치워 주세요.';
   if(S.full < 25) return '배고파요…';
@@ -497,7 +505,11 @@ function buildGrid(){
   ).join('');
   $('#stats').innerHTML = STATS.map(([k, l]) => '<div class="stat">' + l + ' <span id="s-' + k + '">0</span></div>').join('');
 }
-function pay(n){ if(S.coins < n){ say('코인이 부족해요. 알바를 해 보세요!'); return false; } S.coins -= n; return true; }
+function pay(n){
+  if(S.stage === 'baby') return true;                 // 아기는 보호자가 챙겨 줘서 돈이 들지 않아요
+  if(S.coins < n){ say('코인이 부족해요. 알바를 해 보세요!'); return false; }
+  S.coins -= n; return true;
+}
 function act(k){
   if(!S || S.preview || S !== ME) return;
   if(k === 'menu') return openMenu();
@@ -505,7 +517,7 @@ function act(k){
   const asleep = S.sleeping;
   if(k === 'sleep'){
     if(asleep){ S.sleeping = false; say('일어났어요. 아함~'); }
-    else if(S.energy > 90) say('아직 졸리지 않아요.');
+    else if(S.energy > 90 && !S.sick) say('아직 졸리지 않아요.');
     else { S.sleeping = true; say('쿨쿨…'); }
   }
   else if(k === 'clean'){
@@ -517,6 +529,7 @@ function act(k){
   }
   else if(k === 'med'){
     if(!S.sick) say('아프지 않아요.');
+    else if(S.stage !== 'baby' && S.coins < COST.med) say('약값이 모자라요. 재우기를 누르면 자면서 천천히 나아요.');
     else if(pay(COST.med)){ S.sick = false; S.health = Math.max(S.health, 60); S.joy = clamp(S.joy - 8); burst(pet.x, FLOOR-24, 'spark', 6); say('쓴 약이지만 다 나았어요!'); }
   }
   else if(asleep) say('쿨쿨 자는 중이에요. 먼저 깨워 주세요.');
@@ -676,6 +689,7 @@ function openMenu(){
     '<div class="tips">' +
       '<span>실제 5분이 게임 속 하루예요. 아기, 꼬마, 청소년을 거쳐 약 23분 뒤에 어른이 돼요.</span>' +
       '<span>수업과 알바로 능력치를 키워요. 무엇을 많이 했는지에 따라 어른이 되었을 때 직업이 달라져요.</span>' +
+      '<span>아기일 때는 먹이와 약이 공짜예요. 꼬마와 청소년은 하루가 지날 때마다 용돈 8코인을 받아요. 약값이 없을 땐 재우면 천천히 나아요.</span>' +
       '<span>가끔 떼를 써요. 제때 타이르지 않으면 실수가 쌓이고, 어른이 되었을 때 모습이 달라져요.</span>' +
       '<span>앱을 닫아도 시간은 흘러요. 단, 자리를 비운 시간은 최대 30분까지만 반영돼요.</span>' +
       '<span>아기는 모자와 턱받이를, 꼬마는 새싹을, 청소년은 머리띠를 해요. 어른이 되면 직업에 맞는 모자와 소품이 생겨요.</span>' +
