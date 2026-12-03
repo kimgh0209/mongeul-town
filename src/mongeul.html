@@ -1348,7 +1348,7 @@ const GEO = {
   pool:{ X0:24, X1:336, Y0:84, LH:24 },
   bike:{ cx:190, cy:196, rx:150, ry:12 },
   slide:{ lx:32 },
-  dive:{ tx:320, bx:292, by:190 }
+  dive:{ tx:348, bx:314, by:108 }
 };
 // 공룡 미끄럼틀이 지나가는 길 (목 위에서 꼬리 끝까지, 꼬리 쪽에서는 빙글빙글 돌아요)
 const SLP = [[52,66],[64,76],[78,86],[96,91],[116,93],[134,98],[150,105],[162,114],[150,122],[134,128],[148,136],[162,142],[174,150]];
@@ -1474,11 +1474,13 @@ const bgP = document.createElement('canvas'); bgP.width = PW; bgP.height = PH;
   const D = { '1':['00100','01100','00100','00100','01110'], '2':['01110','10001','00110','01000','11111'], '3':['11110','00001','01110','00001','11110'], '4':['10010','10010','11111','00010','00010'], '5':['11111','10000','11110','00001','11110'] };
   for(let i = 0; i < 5; i++){ const yc = P.Y0 + i*P.LH + P.LH/2; g.fillStyle = '#ffffff'; g.fillRect(3, yc - 8, 16, 16); g.fillStyle = '#e5484d'; g.fillRect(3, yc - 8, 16, 2); pattern(D[String(i + 1)], 8, yc - 3, '#2a2a4e', g); }
   g.fillStyle = '#cfd6e6'; g.fillRect(P.X1 + 4, P.Y0 + 2, 2, 20); g.fillRect(P.X1 + 10, P.Y0 + 2, 2, 20); g.fillRect(P.X1 + 4, P.Y0 + 6, 8, 2); g.fillRect(P.X1 + 4, P.Y0 + 14, 8, 2);
-  const Dv = GEO.dive;                                                    // 다이빙대
-  g.fillStyle = '#cfd6e6'; g.fillRect(Dv.tx - 6, Dv.by, 2, 26); g.fillRect(Dv.tx + 4, Dv.by, 2, 26);
-  for(let y = Dv.by + 6; y < Dv.by + 24; y += 6) g.fillRect(Dv.tx - 6, y, 12, 1);
+  const Dv = GEO.dive, th = 214 - Dv.by;                                   // 10미터 다이빙대
+  g.fillStyle = '#cfd6e6'; g.fillRect(Dv.tx - 6, Dv.by, 2, th); g.fillRect(Dv.tx + 4, Dv.by, 2, th);
+  for(let y = Dv.by + 6; y < 212; y += 6) g.fillRect(Dv.tx - 6, y, 12, 1);
   g.fillStyle = '#e5484d'; g.fillRect(Dv.tx - 10, Dv.by - 1, 18, 3);
   g.fillStyle = '#f2c14e'; g.fillRect(Dv.bx - 6, Dv.by, Dv.tx - Dv.bx - 4, 3); g.fillStyle = '#c9971f'; g.fillRect(Dv.bx - 6, Dv.by + 3, Dv.tx - Dv.bx - 4, 1);
+  g.fillStyle = '#ffffff'; g.fillRect(Dv.tx - 6, Dv.by + 10, 14, 9); g.fillStyle = '#e5484d'; g.fillRect(Dv.tx - 6, Dv.by + 10, 14, 1);
+  pattern(['00100','01100','00100','00100','01110'], Dv.tx - 5, Dv.by + 12, '#2a2a4e', g); pattern(['01110','10001','10001','10001','01110'], Dv.tx + 1, Dv.by + 12, '#2a2a4e', g);
 })();
 const BG = { plaza:bg, garden:bgG, pool:bgP };
 
@@ -1701,14 +1703,14 @@ function poseOf(id, w, gp, now, h){
     const u = (t - 7)/2; return { x:SLP[SLP.length - 1][0] - (SLP[SLP.length - 1][0] - G.lx)*u, fl:152, rot:0, scale:sp, face:-1 };
   }
   if(w.act === 'dive'){
-    const G = GEO.dive, T = 8, t = (ph + rank*4) % T, sp = .6, WX = 262, WY = 192;
+    const G = GEO.dive, T = 9.5, t = (ph + rank*4.7) % T, sp = .55, WX = 270, WY = 192;
     const wet = (x, y) => g => { g.fillStyle = 'rgba(111,192,240,.82)'; g.fillRect(Math.round(x - 14), Math.round(y - 5), 28, 12); for(let i = 0; i < 3; i++) rect(x - 10 + i*8 + 2*Math.sin(ph*4 + i), y - 5, 5, 1, '#ffffff', g); };
-    if(t < 1.4) return { x:G.tx, fl:214 - (t/1.4)*(214 - G.by), rot:0, scale:sp, face:-1 };
-    if(t < 2.6){ const u = (t - 1.4)/1.2; return { x:G.tx + (G.bx - G.tx)*u, fl:G.by, rot:0, scale:sp, face:-1 }; }
-    if(t < 3.1) return { x:G.bx, fl:G.by + 1.5, rot:-.12, scale:sp, face:-1 };
-    if(t < 4.3){ const u = (t - 3.1)/1.2; return { x:G.bx + (WX - G.bx)*u, fl:G.by + (WY - G.by)*u - 36*Math.sin(Math.PI*u), rot:-6.28*u, scale:sp, face:-1 }; }
-    if(t < 6.3){ const u = (t - 4.3)/2, x = WX + (310 - WX)*u, y = WY + 4 + Math.sin(ph*5); return { x, fl:y, rot:0, scale:.55, face:1, after:g => { wet(x, y)(g); if(u < .3) for(let i = 0; i < 8; i++){ const an = i/8*6.28, r = 6 + u*60; pattern(PAT.spark, WX + Math.cos(an)*r - 2, WY - 4 + Math.sin(an)*r*.5 - 2, '#ffffff', g); } } }; }
-    const u = (t - 6.3)/1.7; return { x:310 + (G.tx - 310)*u, fl:196 + 18*u, rot:0, scale:sp, face:1 };
+    if(t < 2.4) return { x:G.tx, fl:214 - (t/2.4)*(214 - G.by), rot:0, scale:sp, face:-1 };                     // 사다리 오르기
+    if(t < 3.4){ const u = (t - 2.4)/1; return { x:G.tx + (G.bx - G.tx)*u, fl:G.by, rot:0, scale:sp, face:-1 }; }  // 판 위를 걷기
+    if(t < 4.0) return { x:G.bx, fl:G.by + 1.5, rot:-.12, scale:sp, face:-1 };                                   // 숨 고르기
+    if(t < 5.7){ const u = (t - 4.0)/1.7; return { x:G.bx + (WX - G.bx)*u, fl:G.by + (WY - G.by)*u*u - 30*Math.sin(Math.PI*u), rot:-6.28*Math.min(1, u*1.25), scale:sp, face:-1 }; }
+    if(t < 7.7){ const u = (t - 5.7)/2, x = WX + (332 - WX)*u, y = WY + 4 + Math.sin(ph*5); return { x, fl:y, rot:0, scale:.55, face:1, after:g => { wet(x, y)(g); if(u < .35) for(let i = 0; i < 10; i++){ const an = i/10*6.28, r = 5 + u*70; pattern(PAT.spark, WX + Math.cos(an)*r - 2, WY - 6 + Math.sin(an)*r*.5 - 2, '#ffffff', g); } } }; }
+    const u = (t - 7.7)/1.8; return { x:332 + (G.tx - 332)*u, fl:198 + 16*u, rot:0, scale:sp, face:1 };
   }
   const k = +w.act.slice(4), P = GEO.pool, yc = P.Y0 + k*P.LH + P.LH/2, u = (ph/12) % 1, tri = u < .5 ? u*2 : (1 - u)*2;
   const x = P.X0 + 20 + tri*(P.X1 - P.X0 - 40), face = u < .5 ? 1 : -1;
