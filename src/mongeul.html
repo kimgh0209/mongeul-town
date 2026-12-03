@@ -377,7 +377,7 @@ let lastTick = Date.now(), lastSave = 0;
 function fresh(species, name, preview){
   const s = { name, species, stage:'egg', eggT:0, age:0,
     full:70, joy:70, energy:85, clean:95, health:100, sick:false, sleeping:false,
-    poops:[], digest:0, poopT:0, int:0, str:0, cha:0, skill:0, brave:0, disc:0,
+    poops:[], digest:0, poopT:0, fat:30, int:0, str:0, cha:0, skill:0, brave:0, disc:0,
     coins:30, jobs:{}, subj:{}, tantrum:0, tantCd:7200, ver:3, neglect:0, runaways:0, nStudy:0, nPlay:0, nWork:0, gone:null,
     mistakes:0, type:null, ended:false, endSeen:false, preview:!!preview, last:Date.now() };
   const a = SPECIES[species].aff; if(a) s[a] += 2;
@@ -387,6 +387,7 @@ function migrate(s){
   if(!s) return s;
   if(s.coins == null) s.coins = 30;
   ['int','str','cha','skill','brave','disc'].forEach(k => { if(s[k] == null) s[k] = 0; });
+  if(s.fat == null) s.fat = 30;
   if(!s.jobs) s.jobs = {};
   if(!s.poops) s.poops = [];
   if(s.species == null || !SPECIES[s.species]) s.species = 0;
@@ -456,6 +457,22 @@ const fitF = s => Math.min(.5, (s.str || 0)/160);
 const charmF = s => Math.min(.4, (s.cha || 0)/150);
 const eCost = (s, n) => Math.max(1, Math.round(n*(1 - fitF(s)*.8)));
 const playDrain = (s, secs) => Math.min(20, secs/6)*(1 - fitF(s)*.8);
+// 몸무게: 먹으면 늘고, 움직이면 줄어요 (30이 보통)
+const bodyCat = f => f < 15 ? 0 : f < 45 ? 1 : f < 65 ? 2 : f < 85 ? 3 : 4;
+const BODY_KO = ['마른 편', '보통', '통통', '뚱뚱', '아주 뚱뚱'];
+const bodyW = f => f <= 30 ? 1 - (30 - f)/30*.08 : 1 + (f - 30)/70*.5;                  // 몸집(가로) 배율
+const KG0 = { egg:0, baby:3.5, child:13, teen:32, adult:52 };
+const kgOf = s => Math.round(((KG0[s.stage] || 3.5)*(.7 + (s.fat == null ? 30 : s.fat)/100))*10)/10;
+const FAT_UP = [null, '살이 빠져서 보통 몸매로 돌아왔어요!', '살이 조금 쪘어요. 통통해졌어요!', '살이 많이 쪘어요! 운동을 해 볼까요?', '너무 뚱뚱해졌어요. 먹는 걸 줄이고 운동해 주세요!'];
+function addFat(s, d){
+  const c0 = bodyCat(s.fat), pre = s.fat;
+  s.fat = clamp(s.fat + d, 8, 100);
+  const c1 = bodyCat(s.fat);
+  if(c1 !== c0){
+    if(c1 > c0) say(FAT_UP[c1] || '', 5);
+    else say(c1 === 0 ? '너무 말랐어요. 잘 먹어야 해요.' : FAT_UP[1], 5);
+  }
+}
 const hospFee = s => s.ill === 'covid' ? 50 : s.ill === 'cold' ? 20 : 35;
 const hospStay = s => s.ill === 'covid' ? 7200 : s.ill === 'cold' ? 0 : 3600;     // 초 (감기는 입원 없이 주사만)
 const illKo = s => (s && s.sick && s.ill && ILLS[s.ill]) ? ILLS[s.ill].ko : null;
@@ -493,8 +510,9 @@ function step(dt, away){
     s.energy = clamp(s.energy + dt*0.00833*(1 + fitF(s)*1.4));
     if(s.energy >= 100 && !s.sick){ s.sleeping = false; say('잘 잤어요! 기운이 가득해요.', 4); }
   } else {
-    s.energy = clamp(s.energy - dt*0.00139*(1 - fitF(s)));
+    s.energy = clamp(s.energy - dt*0.00139*(1 - fitF(s))*(1 + Math.max(0, s.fat - 60)/100));      // 살이 많이 찌면 더 쉽게 지쳐요
   }
+  addFat(s, -(dt*0.0000926*(sl ? .5 : 1)*(1 + fitF(s)*.5) + (s.full < 5 ? dt*0.00004 : 0)));      // 가만히 있어도 조금씩 빠져요
   if(s.digest > 0){
     s.poopT += dt;
     if(s.poopT >= 2400){
@@ -652,11 +670,11 @@ function act(k){
   }
   else if(k === 'feed'){
     if(S.full >= 95) say('배불러요! 더 못 먹어요.');
-    else if(pay(COST.feed)){ S.full = clamp(S.full + 30); S.joy = clamp(S.joy + 3); S.digest++; startActivity('feed', '냠냠, 맛있어요!', 2.4); }
+    else if(pay(COST.feed)){ S.full = clamp(S.full + 30); S.joy = clamp(S.joy + 3); S.digest++; addFat(S, S.full > 70 ? 2 : 1.2); startActivity('feed', '냠냠, 맛있어요!', 2.4); }
   }
   else if(k === 'snack'){
     if(pay(COST.snack)){
-      S.joy = clamp(S.joy + 18); S.full = clamp(S.full + 8); S.health = clamp(S.health - 2, 5, 100); S.digest++;
+      S.joy = clamp(S.joy + 18); S.full = clamp(S.full + 8); S.health = clamp(S.health - 2, 5, 100); S.digest++; addFat(S, S.full > 70 ? 3.5 : 2.5);
       startActivity('snack', S.joy > 90 ? '간식은 너무 좋아요! 그래도 많이 먹으면 배탈 나요.' : '달콤해요!', 2.4);
     }
   }
@@ -736,6 +754,7 @@ function openGame(){
   };
   const done = (txt) => {
     S.joy = clamp(S.joy + win*8); S.energy = clamp(S.energy - eCost(S, 12)); S.full = clamp(S.full - 8);
+    addFat(S, -.5);
     S.coins += win; S.nPlay = (S.nPlay || 0) + 1; S.playN = (S.playN || 0) + 1; S.playDate = todayKey();
     if(win >= 4){ S.cha++; }
     openSheet(
@@ -769,7 +788,7 @@ function openLessons(){
     if(S.coins < LESSON_COST){ closeSheet(); say('코인이 부족해요.'); return; }
     S.coins -= LESSON_COST;
     const g = 2 + (S.joy >= 60 ? 1 : 0) + (Math.random() < .3 ? 1 : 0) + (SPECIES[S.species].aff === l.stat ? 1 : 0);
-    S[l.stat] += g; S.nStudy = (S.nStudy || 0) + 1; S.lastLesson = S.age;
+    S[l.stat] += g; if(l.k === 'pe') addFat(S, -2); S.nStudy = (S.nStudy || 0) + 1; S.lastLesson = S.age;
     S.subj = S.subj || {}; S.subj[l.k] = (S.subj[l.k] || 0) + g;
     S.energy = clamp(S.energy - eCost(S, 18)); S.full = clamp(S.full - 8); S.joy = clamp(S.joy - 5);
     closeSheet();
@@ -788,6 +807,7 @@ function openReport(){
   const other = ['str','cha','skill','brave','disc'].map(k => STAT_KO[k] + ' ' + S[k]).join(' · ');
   openSheet('<h2>' + escapeHtml(S.name) + ' 성적표</h2>' + rows +
     '<p class="ink">' + ((sb[best] || 0) > 0 ? '가장 잘하는 과목은 ' + SUBJECTS.find(l => l.k === best).ko + '이에요.' : '아직 공부 과목을 배우지 않았어요.') + '</p>' +
+    '<p class="ink">몸무게 ' + kgOf(S) + 'kg (' + BODY_KO[bodyCat(S.fat)] + '). 밥과 간식을 많이 먹고 운동을 안 하면 살이 찌고, 몸집도 커지고 배도 볼록해져요. 살이 많이 찌면 더 쉽게 지쳐요. 놀이터에서 운동하면 살이 빠져요.</p>' +
     '<p>' + other + '</p>' +
     '<p class="ink">체력 ' + S.str + ': 에너지가 ' + Math.round(fitF(S)*100) + '% 천천히 줄고, 잘 때 ' + Math.round(fitF(S)*140) + '% 더 빨리 차요. 힘든 일의 에너지 소모도 줄고 병에도 덜 걸려요.<br>매력 ' + S.cha + ': 거리 공연 보수 +' + Math.round(charmF(S)*150) + '%, 빵집·배달 보수 +' + Math.round(charmF(S)*100) + '%. 공연에서 팁을 받을 확률도 올라가요.</p>' +
     '<p>공부만이 전부는 아니에요. 몸과 마음, 일, 놀이도 골고루 해 보세요. 지금까지 수업 ' + (S.nStudy || 0) + '번, 알바 ' + (S.nWork || 0) + '번, 놀이 ' + (S.nPlay || 0) + '번을 했어요.</p>' +
@@ -818,6 +838,7 @@ function openJobs(){
     const gain = (great ? 2 : 1) + (SPECIES[S.species].aff === j.stat ? 1 : 0);
     S[j.stat] += gain;
     if(j.alt && Math.random() < .5) S[j.alt] += 1;
+    addFat(S, ['weed','delivery','patrol','hunt'].includes(j.k) ? -1.5 : -.5);
     S.coins += coin; S.jobs[j.k] = (S.jobs[j.k] || 0) + 1; S.nWork = (S.nWork || 0) + 1; S.lastLesson = S.age;
     S.energy = clamp(S.energy - eCost(S, j.k === 'hunt' ? 32 : 20)); S.full = clamp(S.full - (j.k === 'hunt' ? 18 : 12));
     S.joy = clamp(S.joy + (great ? 4 : slip ? -8 : -3));
@@ -1182,7 +1203,9 @@ function drawPet(t, g, opt){
   g.save();
   g.translate(px, floor);
   const k = opt.scale || 1;
-  g.scale(opt.flip ? -k : k, k*(opt.sy || 1));
+  const bd = opt.body, wx = (bd && st !== 'egg') ? bodyW(bd.fat == null ? 30 : bd.fat) : 1;
+  g.scale((opt.flip ? -k : k)*wx, k*(opt.sy || 1));
+  if(bd && st !== 'egg') opt = Object.assign({}, opt, { belly:Math.max(0, ((bd.full == null ? 50 : bd.full) - 72)/28)*.7 + Math.max(0, ((bd.fat == null ? 30 : bd.fat) - 45)/55)*.6 });
   if(opt.rot) g.rotate(opt.rot);
   try{ drawPetLocal(t, g, opt, st, sp); } finally { g.restore(); }
 }
@@ -1222,6 +1245,11 @@ function drawPetLocal(t, g, opt, st, sp){
     g.imageSmoothingEnabled = true;
     const src = mood === 'sick' ? (tinted(sp, 'sick', '#7fd08a', .3) || im) : im;
     g.drawImage(src, -w/2, -h, w, h);
+    if(opt.belly > .03){                                           // 많이 먹으면 배가 볼록해요
+      const b = Math.min(1, opt.belly);
+      g.save(); g.globalAlpha = .3; ell(0, -h*.22, w*(.17 + .13*b), h*(.10 + .08*b), 'rgba(120,90,70,1)', g);
+      g.globalAlpha = .6; ell(0, -h*.245, w*(.15 + .12*b), h*(.085 + .07*b), P.l, g); g.restore();
+    }
   } else {
     ell(0, -h/2, w/2, h/2, P.b, g);
   }
@@ -1570,6 +1598,7 @@ function stopAct(update = true){
   if(ME && !ME.preview && secs > 5){
     ME.joy = clamp(ME.joy + Math.min(15, secs/5)); ME.energy = clamp(ME.energy - playDrain(ME, secs)); ME.full = clamp(ME.full - Math.min(10, secs/12));
     const fit = !(k === 'swing' || k === 'seesaw' || k === 'slide');
+    addFat(ME, fit ? -Math.min(5, secs/15) : -Math.min(1.5, secs/40));
     if(ME.fitDate !== todayKey()){ ME.fitDate = todayKey(); ME.fitN = 0; }
     if(fit && secs >= 20 && ME.fitN < 3){ ME.fitN++; ME.str++; plazaMsg = '운동했어요! 체력 +1 (오늘 ' + ME.fitN + '/3)'; plazaUntil = performance.now() + 4000; }
     save();
@@ -1765,7 +1794,7 @@ function drawPlaza(t, dt){
   items.forEach(({ x, p, pose }) => {
     const bb = bubbles[x.id], talking = bb && performance.now() < bb.until;
     const s = x.s, sc = pose && pose.scale ? pose.scale : depthScale(p.fl);
-    drawPet(t + hash01(x.id,7)*10, pctx, { x:Math.round(p.x), floor:Math.round(p.fl), scale:sc, rot:pose ? pose.rot : 0, flip:p.face < 0, still:!pose && !p.moving && !talking, stage:s.stage, species:s.species, mood:(pose || talking) ? 'happy' : moodOf(s), type:s.stage === 'adult' ? s.type : null, noZ:true, eggT:s.eggT });
+    drawPet(t + hash01(x.id,7)*10, pctx, { x:Math.round(p.x), floor:Math.round(p.fl), scale:sc, rot:pose ? pose.rot : 0, flip:p.face < 0, still:!pose && !p.moving && !talking, stage:s.stage, species:s.species, mood:(pose || talking) ? 'happy' : moodOf(s), body:s, type:s.stage === 'adult' ? s.type : null, noZ:true, eggT:s.eggT });
     if(pose && pose.after) pose.after(pctx);
   });
   const box = $('#labels');
@@ -1826,7 +1855,7 @@ function finishActivity(){
 }
 const md = (a, n) => ((a % n) + n) % n;
 function actPet(t, o){
-  drawPet(t, ctx, Object.assign({ floor:FLOOR, type:(S.stage === 'adult' ? S.type : null) }, o));
+  drawPet(t, ctx, Object.assign({ floor:FLOOR, body:S, type:(S.stage === 'adult' ? S.type : null) }, o));
 }
 const WEED = ['0100010','1100110','0101010','0111110','0011100','0011100'];
 const SPINE = ['#e5484d','#4f8cf0','#ffd23f','#4fa05a','#a86bd6'];
@@ -1846,7 +1875,7 @@ function drawWard(t, sk){
   rect(12, 16, 20, 24, '#ffffff'); rect(20, 20, 4, 16, '#e5484d'); rect(14, 26, 16, 4, '#e5484d');
   rect(34, 94, 100, 6, '#9aa0b5'); rect(36, 84, 96, 11, '#ffffff'); rect(38, 98, 4, 8, '#7a8098'); rect(126, 98, 4, 8, '#7a8098');
   rect(38, 78, 24, 8, '#dfe6ff');
-  drawPet(t, g, { x:66, floor:84, scale:.82, mood:(S.hosp && S.hosp.left < 600) ? 'happy' : 'sick', type:(S.stage === 'adult' ? S.type : null), noZ:true });
+  drawPet(t, g, { x:66, floor:84, scale:.82, mood:(S.hosp && S.hosp.left < 600) ? 'happy' : 'sick', body:S, type:(S.stage === 'adult' ? S.type : null), noZ:true });
   rect(72, 76, 62, 20, '#9bd4f6'); rect(72, 76, 62, 3, '#c9e8fb'); rect(72, 92, 62, 3, '#7fbbe0');
   rect(148, 40, 2, 64, '#9aa0b5'); rect(140, 102, 18, 3, '#7a8098');                                          // 링거대
   rect(140, 28, 18, 14, '#dff3ff'); rect(140, 28, 18, 2, '#9aa0b5'); rect(142, 36, 14, 4, '#9bd4f6');
@@ -2101,7 +2130,7 @@ function frame(now){
     } else { pet.vx = 0; if(S.stage === 'egg') pet.x = 96; }
     S.poops.forEach(x => { pattern(PAT.poop, x - 4, FLOOR + 4, '#8a5a35'); pattern(['0000100','0001000'], x - 3, FLOOR + 5, '#b98a5e'); });
     if(S.gone){ rect(84, 108, 14, 9, '#fff3d6'); rect(86, 111, 10, 1, '#b8a98a'); rect(86, 113, 7, 1, '#b8a98a'); pattern(PAT.heart, 98, 106, '#ff9db0'); }
-    else drawPet(t, ctx, { type:(S.stage === 'adult' ? S.type : null), showTantrum:true });
+    else drawPet(t, ctx, { body:S, type:(S.stage === 'adult' ? S.type : null), showTantrum:true });
     parts = parts.filter(p => (p.life -= dt) > 0);
     parts.forEach(p => { p.y += p.vy*dt; pattern(PAT[p.kind], p.x - 2, p.y - 2, PCOL[p.kind]); });
     if(S.sleeping){ ctx.fillStyle = 'rgba(14,16,60,.42)'; ctx.fillRect(0, 0, W, H); }
@@ -2121,7 +2150,7 @@ function render(){
   const day = Math.floor(S.age/DAY) + 1;
   $('#title').textContent = S.preview ? '몽글 마을' : S.name;
   const other = S !== ME, who = other ? nm(viewId) + '의 ' : '';
-  $('#sub').textContent = S.preview ? '새 친구 만나기' : who + SPECIES[S.species].ko + ' · ' + (S.stage === 'egg' ? '알 품는 중' : STAGE_KO[S.stage] + ' · ' + day + '일째' + (S.stage !== 'adult' ? ' · 어른까지 ' + fmtDur(STAGE_AT.adult - S.age) : ''));
+  $('#sub').textContent = S.preview ? '새 친구 만나기' : who + SPECIES[S.species].ko + ' · ' + (S.stage === 'egg' ? '알 품는 중' : STAGE_KO[S.stage] + ' · ' + day + '일째' + (S.stage !== 'adult' ? ' · 어른까지 ' + fmtDur(STAGE_AT.adult - S.age) : '') + (bodyCat(S.fat) !== 1 ? ' · ' + BODY_KO[bodyCat(S.fat)] : ''));
   const chip = $('#typeChip');
   if(S.type && CAREERS[S.type] && S.stage === 'adult'){ chip.hidden = false; chip.textContent = CAREERS[S.type].ko; } else chip.hidden = true;
   const coin = $('#coin');
@@ -2280,7 +2309,7 @@ function renderStrip(){
     const s = list[i].s, g = hi(c);
     g.fillStyle = '#cfe3f7'; g.fillRect(0, 0, 64, 72);
     g.fillStyle = '#e6c79b'; g.fillRect(0, 62, 64, 10);
-    drawPet(0, g, { x:32, floor:66, scale:.8, stage:s.stage, species:s.species, mood:moodOf(s), type:s.stage === 'adult' ? s.type : null, noZ:true, eggT:s.eggT });
+    drawPet(0, g, { x:32, floor:66, scale:.8, stage:s.stage, species:s.species, mood:moodOf(s), body:s, type:s.stage === 'adult' ? s.type : null, noZ:true, eggT:s.eggT });
   });
 }
 function selectMember(id){
