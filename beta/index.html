@@ -1524,7 +1524,7 @@ function buildPlaza(){
     const tg = box.querySelector('.tag[data-id="' + CSS.escape(x.id) + '"]');
     if(tg){ tg.textContent = x.s.name; tg.classList.toggle('me', x.me); tg.classList.toggle('on', online.has(x.id)); tg.title = (x.me ? '나' : nm(x.id)) + '의 ' + x.s.name; tg.setAttribute('aria-label', (x.me ? '내 ' : nm(x.id) + '의 ') + x.s.name + ' 방 구경'); }
   });
-  if(tab === 'plaza') renderPlaces();
+  if(tab === 'plaza'){ renderPlaces(); renderSay(); }
 }
 // 친구를 목표 자리로 천천히 걸어가게 해요. 놀이기구 자리에 닿으면 타기 시작해요
 function plazaStep(id, dt, stage, gp){
