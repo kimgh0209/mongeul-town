@@ -451,6 +451,8 @@ function pickIll(s){
   if(s.energy < 12) return r < .5 ? 'flu' : 'cold';
   return ['cold', 'flu', 'covid'][Math.floor(r*3)];
 }
+const hospFee = s => s.ill === 'covid' ? 50 : s.ill === 'cold' ? 20 : 35;
+const hospStay = s => s.ill === 'covid' ? 7200 : s.ill === 'cold' ? 0 : 3600;     // 초 (감기는 입원 없이 주사만)
 const illKo = s => (s && s.sick && s.ill && ILLS[s.ill]) ? ILLS[s.ill].ko : null;
 function step(dt, away){
   const s = S;
@@ -471,6 +473,15 @@ function step(dt, away){
     }
   }
   if(s.gone){ checkStage(); return; }                       // 집을 나간 동안은 상태가 멈춰요
+  if(s.hosp){                                               // 입원 중에는 병원에서 돌봐 줘요
+    s.hosp.left -= dt; s.health = clamp(s.health + dt*0.02, 5, 100); s.energy = clamp(s.energy + dt*0.004);
+    if(s.hosp.left <= 0){
+      s.hosp = null; s.sick = false; s.ill = null; s.sleeping = false; s.neglect = 0;
+      s.health = Math.max(s.health, 75); s.joy = clamp(s.joy + 10); s.full = Math.max(s.full, 40); s.clean = Math.max(s.clean, 60);
+      say('퇴원했어요! 이제 다 나았어요. 건강하게 지내요.', 6);
+    }
+    checkStage(); return;
+  }
   s.full = clamp(s.full - dt*(sl?0.00083:0.00333));
   s.joy  = clamp(s.joy  - dt*(sl?0.00056:0.00222));
   if(sl){
@@ -547,6 +558,7 @@ function say(text, secs = 3){ if(quiet) return; tmpMsg = text; tmpUntil = perfor
 function autoMsg(){
   if(S.stage === 'egg') return S.preview ? '새 친구를 기다리고 있어요.' : S.eggT > EGG_SEC*.9 ? '알에 금이 갔어요! 곧 나올 것 같아요.' : '알이 따뜻해요. 살짝 눌러 보세요.';
   if(S.gone) return jp(S.name,'이','가') + ' 쪽지를 남기고 집을 나갔어요. 찾으러 가 주세요.';
+  if(S.hosp) return '병원에 입원 중이에요. 퇴원까지 ' + fmtDur(S.hosp.left) + ' 남았어요.';
   if(S.sleeping) return '쿨쿨… 자고 있어요.';
   if(S.sick) return (illKo(S) ? illKo(S) + '에 걸렸어요. ' : '') + ((S.stage !== 'baby' && S.coins < COST.med) ? '몸이 안 좋아요. 약값이 모자라면 재워 주세요.' : '몸이 안 좋아요. 약을 주세요.');
   if(S.tantrum > 0) return '떼를 써요! 타일러 주세요.';
@@ -593,7 +605,7 @@ const ICON = {
 };
 const ACTS = [
   ['feed','밥'],['snack','간식'],['play','놀기'],['lesson','수업'],['job','알바'],
-  ['clean','방청소'],['bath','씻기'],['sleep','재우기'],['med','약'],['scold','타이르기'],['menu','메뉴']
+  ['clean','방청소'],['bath','씻기'],['sleep','재우기'],['med','병원'],['scold','타이르기'],['menu','메뉴']
 ];
 function buildGrid(){
   $('#grid').innerHTML = ACTS.map(([k, l]) =>
@@ -610,6 +622,7 @@ function act(k){
   if(!S || S.preview || S !== ME) return;
   if(k === 'menu') return openMenu();
   if(S.stage === 'egg') return say('아직 알이에요. 조금만 기다려 주세요.');
+  if(S.hosp) return say('병원에 입원 중이에요. 퇴원까지 ' + fmtDur(S.hosp.left) + ' 남았어요.');
   const asleep = S.sleeping;
   if(k === 'sleep'){
     if(asleep){ S.sleeping = false; say('일어났어요. 아함~'); }
@@ -625,8 +638,7 @@ function act(k){
   }
   else if(k === 'med'){
     if(!S.sick) say('아프지 않아요.');
-    else if(S.stage !== 'baby' && S.coins < COST.med) say('약값이 모자라요. 재우기를 누르면 자면서 천천히 나아요.');
-    else if(pay(COST.med)){ S.sick = false; S.ill = null; S.health = Math.max(S.health, 60); S.joy = clamp(S.joy - 8); startActivity('med', '쓴 약이지만 다 나았어요!', 2.6); }
+    else openHospital();
   }
   else if(asleep) say('쿨쿨 자는 중이에요. 먼저 깨워 주세요.');
   else if(k === 'bath'){                                // 몸을 씻겨요
@@ -658,6 +670,37 @@ function act(k){
     else openJobs();
   }
   save(); render();
+}
+
+/* ---------- 병원 ---------- */
+function openHospital(){
+  const ik = illKo(S) || '병', fee = S.stage === 'baby' ? 0 : hospFee(S), stay = hospStay(S);
+  const can = S.stage === 'baby' || S.coins >= fee, home = S.ill === 'cold';
+  openSheet('<h2>병원에 갈까요?</h2>' +
+    '<p class="ink">' + escapeHtml(ik) + '에 걸렸어요. 병원에서 진찰받고 주사를 맞아요. ' +
+    (stay ? '전염병이라 ' + fmtDur(stay) + ' 동안 입원해서 쉬어야 해요. 입원하는 동안은 병원에서 돌봐 줘요. ' : '감기는 입원하지 않고 주사만 맞아요. ') +
+    '병원비 ' + (fee ? fee + '코인' : '없음(아기)') + ' · 가진 코인 ' + S.coins + '</p>' +
+    '<button class="btn" id="hospGo"' + (can ? '' : ' disabled') + '>병원 가기</button>' +
+    (home ? '<button class="btn ghost" id="hospHome"' + ((S.stage === 'baby' || S.coins >= COST.med) ? '' : ' disabled') + '>집에서 약 먹기 (' + (S.stage === 'baby' ? '무료' : COST.med + '코인') + ')</button>' : '') +
+    '<button class="btn ghost" data-close>' + (can ? '나중에' : '코인이 모자라요. 재우기를 누르면 자면서 천천히 나아요') + '</button>');
+  $('#hospGo').onclick = () => { closeSheet(); goHospital(); };
+  if(home) $('#hospHome').onclick = () => {
+    closeSheet();
+    if(!S.sick || !pay(COST.med)) return;
+    S.sick = false; S.ill = null; S.sleeping = false; S.health = Math.max(S.health, 60); S.joy = clamp(S.joy - 8);
+    startActivity('med', '쓴 약이지만 다 나았어요!', 2.6); save(); render();
+  };
+}
+function goHospital(){
+  if(!S || S !== ME || !S.sick || activity) return;
+  if(!pay(hospFee(S))) return;
+  const ik = illKo(S) || '병', stay = hospStay(S);
+  S.sleeping = false;
+  startActivity('hospital', stay ? ik + ' 때문에 입원했어요. 병원에서 푹 쉬어요.' : '주사 맞고 다 나았어요! 참 잘했어요.', 9, () => {
+    if(stay){ S.hosp = { left:stay, ill:S.ill }; S.joy = clamp(S.joy - 3); }
+    else { S.sick = false; S.ill = null; S.health = Math.max(S.health, 70); S.joy = clamp(S.joy + 3); }
+    save(); render();
+  });
 }
 
 /* ---------- 놀이 ---------- */
@@ -949,6 +992,7 @@ function temperOf(s){                                      // 성격: 돌봄과 
 function statusOf(s){
   if(s.stage === 'egg') return ['알 품는 중', false];
   if(s.gone) return ['가출했어요', true];
+  if(s.hosp) return ['입원 중', true];
   if(s.sleeping) return ['자는 중', false];
   if(s.sick) return [illKo(s) || '아파요', true];
   if(s.tantrum > 0) return ['떼쓰는 중', true];
@@ -1539,6 +1583,7 @@ function actMsg(){
 function joinPlace(k){
   if(!ME || ME.preview) return;
   if(ME.stage === 'egg'){ plazaMsg = '아직 알이라서 놀러 갈 수 없어요.'; plazaUntil = performance.now() + 3000; renderSay(); return; }
+  if(ME.hosp){ plazaMsg = '병원에 입원 중이라 놀러 갈 수 없어요.'; plazaUntil = performance.now() + 4000; renderSay(); return; }
   if(ME.sleeping){ plazaMsg = '지금은 자고 있어요. 깨운 뒤에 놀러 가요.'; plazaUntil = performance.now() + 3500; renderSay(); return; }
   if(ME.sick){ plazaMsg = (illKo(ME) ? illKo(ME) + '에 걸려서' : '아파서') + ' 놀러 갈 수 없어요. 전염병은 다른 친구에게 옮을 수 있어요. 약을 먹고 쉬어요.'; plazaUntil = performance.now() + 5000; renderSay(); return; }
   place = k; myAct = null;
@@ -1742,7 +1787,7 @@ const ACT_LABEL = {
   'lesson:skill':'뚝딱뚝딱 만드는 중…', 'lesson:brave':'탐험하는 중…', 'lesson:disc':'인사 연습하는 중…',
   sweep:'방을 쓸고 닦는 중…', 'job:hunt':p => p < .38 ? '토벌하러 가는 중…' : p < .78 ? '괴물과 싸우는 중!' : '토벌 성공!',
   'study:kor':'국어 공부하는 중…', 'study:eng':'영어 공부하는 중…', 'study:math':'수학 문제 푸는 중…', 'study:hist':'국사 공부하는 중…', 'study:sci':'과학 실험하는 중…',
-  search:'찾으러 다니는 중…', feed:'냠냠 먹는 중…', snack:'간식을 먹는 중…', med:'약을 먹는 중…', clean:'씻는 중…'
+  hospital:p => p < .22 ? '병원에 가는 중…' : p < .52 ? '진찰받는 중…' : p < .84 ? '주사 맞는 중… 따끔!' : '참 잘했어요!', search:'찾으러 다니는 중…', feed:'냠냠 먹는 중…', snack:'간식을 먹는 중…', med:'약을 먹는 중…', clean:'씻는 중…'
 };
 function findPet(){
   if(!ME || !ME.gone || S !== ME) return;
@@ -1755,14 +1800,15 @@ function actLabel(){
   const lb = ACT_LABEL[activity.kind];
   return typeof lb === 'function' ? lb(Math.min(1, (performance.now() - activity.t0)/activity.dur)) : (lb || '');
 }
-function startActivity(kind, msg, secs){
-  activity = { kind, msg, t0:performance.now(), dur:secs*1000 };
+function startActivity(kind, msg, secs, done){
+  activity = { kind, msg, t0:performance.now(), dur:secs*1000, done:done || null };
   render();
 }
 function finishActivity(){
   if(!activity) return;
   const a = activity; activity = null;
   anim.eat = 0;
+  if(a.done) a.done();
   say(a.msg, 5);
   burst(pet.x, FLOOR - 34, a.kind.indexOf('job:') === 0 ? 'star' : 'heart', 5);
   render();
@@ -1777,10 +1823,28 @@ const SPINE = ['#e5484d','#4f8cf0','#ffd23f','#4fa05a','#a86bd6'];
 const GLY = {
   A:['01110','10001','11111','10001','10001'], B:['11110','10001','11110','10001','11110'], C:['01111','10000','10000','10000','01111'],
   '1':['00100','01100','00100','00100','01110'], '2':['01110','10001','00110','01000','11111'], '3':['11110','00001','01110','00001','11110'],
+  '0':['01110','10001','10001','10001','01110'], '4':['10010','10010','11111','00010','00010'], '5':['11111','10000','11110','00001','11110'], '8':['01110','10001','01110','10001','01110'], '9':['01110','10001','01111','00001','01110'], '.':['00000','00000','00000','00000','00100'],
   '+':['00000','00100','01110','00100','00000'], '=':['00000','11111','00000','11111','00000'],
   'ㄱ':['11111','00001','00001','00001','00001'], 'ㄴ':['10000','10000','10000','10000','11111'], 'ㅏ':['00100','00100','00111','00100','00100'], 'ㅇ':['01110','10001','10001','10001','01110']
 };
 const text5 = (str, x, y, c) => { [...str].forEach((ch, i) => { if(GLY[ch]) pattern(GLY[ch], x + i*7, y, c); }); };
+function drawWard(t, sk){
+  const g = ctx;
+  rect(0, 0, W, H, '#e6f4ee'); rect(0, 104, W, 28, '#cfe0d8'); rect(0, 104, W, 2, '#b8cfc4');
+  rect(138, 12, 38, 32, '#8fd0ff'); rect(136, 10, 42, 2, '#9aa0b5'); rect(156, 12, 2, 32, '#9aa0b5');
+  rect(12, 16, 20, 24, '#ffffff'); rect(20, 20, 4, 16, '#e5484d'); rect(14, 26, 16, 4, '#e5484d');
+  rect(34, 94, 100, 6, '#9aa0b5'); rect(36, 84, 96, 11, '#ffffff'); rect(38, 98, 4, 8, '#7a8098'); rect(126, 98, 4, 8, '#7a8098');
+  rect(38, 78, 24, 8, '#dfe6ff');
+  drawPet(t, g, { x:66, floor:84, scale:.82, mood:(S.hosp && S.hosp.left < 600) ? 'happy' : 'sick', type:(S.stage === 'adult' ? S.type : null), noZ:true });
+  rect(72, 76, 62, 20, '#9bd4f6'); rect(72, 76, 62, 3, '#c9e8fb'); rect(72, 92, 62, 3, '#7fbbe0');
+  rect(148, 40, 2, 64, '#9aa0b5'); rect(140, 102, 18, 3, '#7a8098');                                          // 링거대
+  rect(140, 28, 18, 14, '#dff3ff'); rect(140, 28, 18, 2, '#9aa0b5'); rect(142, 36, 14, 4, '#9bd4f6');
+  const dy = md(t*18, 22); ell(149, 44 + dy, 1, 2, '#9bd4f6');
+  lineTo(g, 149, 60, 128, 86, '#9bd4f6');
+  rect(150, 70, 28, 18, '#2f3140');                                                                              // 심박 모니터
+  for(let x = 0; x < 24; x++){ const ph2 = (x + Math.floor(t*14)) % 16, y = ph2 === 4 ? -6 : ph2 === 5 ? 4 : ph2 === 6 ? -2 : 0; rect(152 + x, 79 + y, 1, 1, '#4fe08a'); }
+  if(Math.floor(t*2)%2 === 0) pattern(PAT.heart, 164, 72, '#e5484d');
+}
 function drawActivity(t){
   const a = activity, now = performance.now();
   const tt = (now - a.t0)/1000, p = Math.min(1, (now - a.t0)/a.dur);
@@ -1879,6 +1943,49 @@ function drawActivity(t){
     const left = 1 - p;
     if(k === 'feed') ell(112, 102, 9*left + 1, 4*left + 1, '#d9a05b'); else { ell(112, 101, 7*left + 1, 5*left + 1, '#f4a3b5'); ell(112, 97, 2*left + 1, 2*left + 1, '#e5484d'); }
     if(Math.floor(tt*4)%2 === 0) pattern(PAT.heart, 90, 56, '#ff5a7a');
+  } else if(k === 'hospital'){
+    const doc = (x, y, arm) => {                                           // 의사 선생님
+      rect(x - 8, y - 26, 16, 26, '#ffffff'); rect(x - 8, y - 26, 16, 2, '#dfe6ff'); ell(x, y - 32, 7, 7, '#ffe0c0');
+      rect(x - 7, y - 41, 14, 5, '#ffffff'); rect(x - 1, y - 41, 2, 5, '#e5484d'); rect(x - 3, y - 40, 6, 1, '#e5484d');
+      rect(x - 3, y - 33, 2, 2, '#2a2a4e'); rect(x + 2, y - 33, 2, 2, '#2a2a4e'); rect(x - 1, y - 29, 3, 1, '#c0504d');
+      rect(x - 5, y, 4, 8, '#3a4a7a'); rect(x + 2, y, 4, 8, '#3a4a7a');
+    };
+    if(p < .22){
+      const q = p/.22;
+      rect(0, 0, W, 70, '#cfe9ff'); rect(0, 70, W, H - 70, '#b8d8a0'); rect(0, 104, W, 28, '#c8c8d2');
+      rect(56, 14, 104, 76, '#f4f4f8'); rect(56, 14, 104, 5, '#dfe6ff'); rect(100, 24, 16, 5, '#e5484d'); rect(105, 19, 6, 16, '#e5484d');
+      for(let i = 0; i < 3; i++){ rect(64 + i*24, 44, 14, 12, '#8fd0ff'); rect(124 + i*0, 44, 0, 0, '#fff'); }
+      rect(100, 58, 22, 32, '#8fd0ff'); rect(110, 58, 2, 32, '#f4f4f8'); rect(100, 58, 22, 2, '#4f8cf0');
+      actPet(tt*4, { x:16 + q*88, floor:106, scale:.85 });
+    } else if(p < .52){
+      const q = (p - .22)/.3;
+      rect(0, 0, W, H, '#e8f3fb'); rect(0, 100, W, 32, '#cfe0d8'); rect(150, 14, 30, 26, '#8fd0ff'); rect(148, 12, 34, 2, '#9aa0b5'); rect(10, 18, 18, 22, '#ffffff'); rect(17, 22, 4, 14, '#e5484d'); rect(13, 27, 12, 4, '#e5484d');
+      rect(72, 88, 72, 6, '#9aa0b5'); rect(74, 82, 68, 7, '#ffffff'); rect(76, 94, 4, 12, '#7a8098'); rect(136, 94, 4, 12, '#7a8098');
+      actPet(tt*2, { x:108, floor:82, scale:.85, mood:'sick' });
+      doc(44, 100, 0);
+      const sway = Math.sin(tt*5)*2; lineTo(ctx, 52, 82, 84 + sway, 66, '#2a2a4e'); ell(88 + sway, 66, 3, 3, '#9aa0b5');       // 청진기
+      if(q > .55){ rect(58, 20, 40, 18, '#ffffff'); rect(58, 20, 40, 2, '#e5484d'); text5('39.5', 62, 26, '#e5484d'); }                 // 열이 나요
+      else { rect(64, 54 - Math.round(q*6), 22, 2, '#e8e8f0'); rect(86, 54 - Math.round(q*6), 4, 2, '#e5484d'); }
+    } else if(p < .84){
+      const q = (p - .52)/.32;
+      rect(0, 0, W, H, '#e8f3fb'); rect(0, 100, W, 32, '#cfe0d8'); rect(150, 14, 30, 26, '#8fd0ff'); rect(148, 12, 34, 2, '#9aa0b5');
+      rect(72, 88, 72, 6, '#9aa0b5'); rect(74, 82, 68, 7, '#ffffff'); rect(76, 94, 4, 12, '#7a8098'); rect(136, 94, 4, 12, '#7a8098');
+      const hurt = q > .5 && q < .85;
+      actPet(tt*2, { x:108, floor:82, scale:.85, mood:(q > .5 ? 'sad' : 'sick'), sy:hurt ? 1 + .03*Math.sin(tt*30) : 1 });
+      doc(48, 100, 0);
+      const ap = q < .5 ? q/.5 : 1, sx = 66 + Math.round(ap*26);                                  // 주사기가 다가가요
+      rect(sx, 62, 14, 4, '#e8e8f0'); rect(sx + 14, 63, 6, 2, '#9aa0b5'); rect(sx - 5, 60, 5, 8, '#9bd4f6'); rect(sx + 4, 63, 6, 2, '#e5484d');
+      lineTo(ctx, 56, 78, sx - 6, 64, '#ffffff');
+      if(hurt){ for(let i = 0; i < 4; i++) pattern(PAT.spark, 100 + i*6, 62 - (i%2)*5, '#ffd23f'); ell(96, 72 + md(tt*30, 10), 2, 3, '#7fc4f0'); ell(121, 72 + md(tt*26 + 4, 10), 2, 3, '#7fc4f0'); rect(124, 50, 30, 12, '#ffffff'); pattern(['0010100','0110110','0010100'], 130, 54, '#e5484d'); }
+      if(q > .85) rect(104, 70, 8, 6, '#fff3d6');                                                  // 반창고
+    } else {
+      const q = (p - .84)/.16;
+      rect(0, 0, W, H, '#fff6d8'); rect(0, 100, W, 32, '#f2e6c0');
+      actPet(tt*4, { x:96, floor:106, mood:'happy', sy:1 + .05*Math.abs(Math.sin(tt*10)) });
+      pattern(PAT.star, 60, 46 - Math.round(q*6), '#ffd23f'); pattern(PAT.star, 130, 40, '#ffd23f'); pattern(PAT.heart, 100, 38, '#ff5a7a');
+      rect(70, 86, 56, 3, '#f2c14e'); rect(150, 92, 12, 12, '#ffffff'); pattern(PAT.star, 154, 95, '#ffd23f');
+      doc(158, 108, 0);
+    }
   } else if(k === 'med'){
     drawRoom(ctx, false);
     actPet(tt*2, { x:84, mood:p < .5 ? 'sick' : 'happy' });
@@ -1954,6 +2061,7 @@ function frame(now){
   const t = (now - t0)/1000, dt = Math.min(.1, (now - (prevFrame || now))/1000); prevFrame = now;
   if(place && ME && !ME.preview){
     if(ME.gone) forceLeave('집을 나가서 놀이터에서도 없어졌어요.');
+    else if(ME.hosp) forceLeave('병원에 입원해서 놀이터에서 돌아왔어요.');
     else if(ME.sleeping) forceLeave(jp(ME.name,'이','가') + ' 졸려서 집으로 돌아와 잠들었어요.');
     else if(ME.sick) forceLeave((illKo(ME) ? illKo(ME) + '에 걸려서 ' : '아파서 ') + '집으로 돌아왔어요. 전염병은 옮을 수 있어서 쉬어야 해요.');
     else if(myAct && ME.energy - Math.min(20, (Date.now() - myAct.t0)/6000) < 8){ stopAct(); plazaMsg = '너무 지쳤어요. 이제 쉬어야 해요.'; plazaUntil = performance.now() + 4000; renderSay(); }
@@ -1966,6 +2074,10 @@ function frame(now){
     }
   } else if(S && activity && S === ME){
     drawActivity(t);
+  } else if(S && S.hosp){
+    drawWard(t);
+    parts = parts.filter(p => (p.life -= dt) > 0);
+    parts.forEach(p => { p.y += p.vy*dt; pattern(PAT[p.kind], p.x - 2, p.y - 2, PCOL[p.kind]); });
   } else if(S){
     drawRoom(ctx, S.sleeping || isNight());
     if(anim.eat > 0) anim.eat -= dt;
@@ -2013,7 +2125,7 @@ function render(){
     if(k === 'menu') off = other || S.preview;
     if(!egg && sl && ['feed','snack','play','lesson','job','scold','bath'].includes(k)) off = true;
     if(activity) off = true;
-    if(S.gone && k !== 'menu') off = true;
+    if((S.gone || S.hosp) && k !== 'menu') off = true;
     b.disabled = off;
     b.classList.toggle('need', !!need[k] && !off);
   });
