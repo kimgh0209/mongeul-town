@@ -119,6 +119,7 @@ h1{font-family:var(--font-display); font-weight:400; font-size:1.55rem; margin:0
 .spots .act{min-height:52px; padding:8px 2px 6px; font-size:.82rem}
 .spots .act small{font-weight:500; font-size:.7rem; color:var(--muted)}
 .spots .act.on{border-color:var(--accent); box-shadow:0 0 0 2px var(--accent) inset}
+.shopimg{width:44px; height:44px; object-fit:contain; flex:0 0 auto; image-rendering:auto}
 .spotHint{margin:0; color:var(--muted); font-size:.85rem}
 .spotHint:empty{display:none}
 @media (orientation:landscape){
@@ -638,11 +639,12 @@ const ICON = {
   sleep:'<path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/>',
   med:'<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/>',
   scold:'<path d="M4 5h16v11H9l-5 4z"/><path d="M9 10h6"/>',
-  menu:'<path d="M4 7h16M4 12h16M4 17h16"/>'
+  menu:'<path d="M4 7h16M4 12h16M4 17h16"/>',
+  shop:'<path d="M4 9l1-5h14l1 5M5 9v11h14V9M9 20v-6h6v6"/>'
 };
 const ACTS = [
   ['feed','밥'],['snack','간식'],['play','놀기'],['lesson','수업'],['job','알바'],
-  ['clean','방청소'],['bath','씻기'],['sleep','재우기'],['med','병원'],['scold','타이르기'],['menu','메뉴']
+  ['clean','방청소'],['bath','씻기'],['sleep','재우기'],['med','병원'],['scold','타이르기'],['shop','상점'],['menu','메뉴']
 ];
 function buildGrid(){
   $('#grid').innerHTML = ACTS.map(([k, l]) =>
@@ -698,6 +700,10 @@ function act(k){
     else { S.joy = clamp(S.joy - 5); say('저 잘못한 거 없는데…'); }
   }
   else if(k === 'play') openGame();
+  else if(k === 'shop'){
+    if(S.stage === 'baby') say('아기는 아직 가게 음식을 못 먹어요.');
+    else openShop();
+  }
   else if(k === 'lesson'){
     if(S.stage === 'baby') say('아직 아기라서 수업은 일러요.');
     else openLessons();
@@ -707,6 +713,56 @@ function act(k){
     else openJobs();
   }
   save(); render();
+}
+
+/* ---------- 상점: 에너지 음식 ---------- */
+const SHOP = [
+  { k:'tea',     img:'bottle',  ko:'벚꽃 녹차',        price:5,  energy:10, full:2,  joy:3, fat:0,   d:'달콤한 차 한 병' },
+  { k:'sausage', img:'sausage', ko:'콰삭! 소세지',     price:10, energy:22, full:12, joy:3, fat:1.5, d:'든든한 간식' },
+  { k:'bar',     img:'bar',     ko:'토벌왕! 에너지바', price:15, energy:40, full:6,  joy:0, fat:1,   d:'힘이 쭉쭉 나요' }
+];
+const SHOP_DAY = 8;                                              // 하루에 살 수 있는 수
+const PIX = {};
+function pixIcon(name){                                          // 사진이 없을 때 쓰는 도트 그림
+  if(PIX[name]) return PIX[name];
+  const c = document.createElement('canvas'); c.width = 48; c.height = 48; const g = c.getContext('2d');
+  if(name === 'bottle'){
+    rect(17, 2, 14, 6, '#6cc04a', g); rect(20, 8, 8, 6, '#f4f4f4', g); rect(12, 14, 24, 32, '#e0a040', g); rect(14, 12, 20, 4, '#e0a040', g);
+    rect(15, 17, 3, 18, '#f5c870', g); rect(12, 28, 24, 12, '#fff27a', g); ell(24, 34, 6, 4, '#ffffff', g); rect(21, 33, 1, 1, '#2a2a4e', g); rect(26, 33, 1, 1, '#2a2a4e', g);
+    rect(14, 29, 3, 3, '#ffb0c8', g); rect(31, 36, 3, 3, '#ffb0c8', g); rect(12, 44, 24, 2, '#b8782a', g);
+  } else if(name === 'sausage'){
+    rect(8, 6, 32, 38, '#e8743a', g); rect(8, 34, 32, 6, '#f2c14e', g); rect(8, 40, 32, 4, '#ffffff', g);
+    ell(24, 20, 10, 9, '#fbe3b8', g); rect(20, 18, 2, 2, '#2a2a4e', g); rect(27, 18, 2, 2, '#2a2a4e', g); rect(22, 23, 5, 2, '#c0504d', g);
+    ell(14, 28, 6, 3, '#c2492a', g); ell(34, 28, 6, 3, '#c2492a', g); rect(12, 26, 4, 1, '#e8886a', g); rect(32, 26, 4, 1, '#e8886a', g);
+  } else {
+    rect(3, 12, 42, 24, '#2f6fd0', g); rect(3, 12, 42, 2, '#1a3f8a', g); rect(3, 34, 42, 2, '#1a3f8a', g);
+    rect(7, 16, 20, 16, '#7a4a2a', g); for(let i = 0; i < 8; i++) rect(9 + (i*7)%16, 18 + (i*5)%12, 3, 2, '#d9a05b', g);
+    rect(29, 17, 13, 6, '#ffd23f', g); rect(29, 25, 13, 6, '#ffffff', g);
+  }
+  return PIX[name] = c.toDataURL();
+}
+function openShop(){
+  const k0 = todayKey();
+  if(S.shopDate !== k0){ S.shopDate = k0; S.shopN = 0; }
+  const left = SHOP_DAY - (S.shopN || 0);
+  openSheet('<h2>상점</h2><p class="ink">먹으면 에너지가 올라요. 알바로 코인을 벌어서 사요. 오늘 더 살 수 있는 수 ' + left + '개 · 가진 코인 ' + S.coins + ' · 에너지 ' + Math.round(S.energy) + '</p>' +
+    SHOP.map(it => '<button class="opt" data-it="' + it.k + '"' + ((S.coins < it.price || left <= 0) ? ' disabled' : '') +
+      '><img class="shopimg" alt="" data-n="' + it.img + '" src="items/' + it.img + '.png"><div><b>' + it.ko + '</b><small>' + it.d + ' · 에너지 +' + it.energy + (it.full ? ' · 배부름 +' + it.full : '') + '</small></div><em>' + it.price + '코인</em></button>').join('') +
+    '<button class="btn ghost" data-close>닫기</button>');
+  $('#sheet').querySelectorAll('img.shopimg').forEach(im => { im.onerror = () => { im.onerror = null; im.src = pixIcon(im.dataset.n); }; });
+  $('#sheet').querySelectorAll('[data-it]').forEach(b => b.onclick = () => {
+    const it = SHOP.find(x => x.k === b.dataset.it); if(!it) return;
+    if(S.energy >= 98){ closeSheet(); say('에너지가 가득해요. 지금은 안 먹어도 돼요.'); return; }
+    if(S.coins < it.price){ closeSheet(); say('코인이 모자라요. 알바를 해 보세요!'); return; }
+    if((S.shopN || 0) >= SHOP_DAY){ closeSheet(); say('오늘은 너무 많이 먹었어요. 내일 또 사요.'); return; }
+    S.coins -= it.price; S.shopN = (S.shopN || 0) + 1;
+    S.energy = clamp(S.energy + it.energy); S.full = clamp(S.full + it.full); S.joy = clamp(S.joy + it.joy);
+    if(it.fat) addFat(S, it.fat);
+    if(it.k === 'sausage') S.digest++;
+    closeSheet();
+    startActivity('snack', it.ko + ' 냠냠! 에너지 +' + it.energy + ' (지금 ' + Math.round(S.energy) + ')', 2.4);
+    save(); render();
+  });
 }
 
 /* ---------- 병원 ---------- */
@@ -1386,8 +1442,8 @@ const EMOTE = {
   dance: { text:'랄랄라~',   kind:'note',  msg:'춤을 춰요' }
 };
 const PLACES = [
-  { k:'plaza',  ko:'운동장', desc:'그네, 시소, 철봉, 구름사다리가 있어요' },
-  { k:'garden', ko:'정원',   desc:'자전거, 킥보드, 공룡 미끄럼틀이 있어요' },
+  { k:'plaza',  ko:'운동장', desc:'그네, 시소, 철봉, 구름사다리, 노래 무대가 있어요' },
+  { k:'garden', ko:'정원',   desc:'자전거, 킥보드, 공룡 미끄럼틀, 포토존이 있어요' },
   { k:'pool',   ko:'수영장', desc:'레인 5개와 다이빙대가 있어요' }
 ];
 // 놀이기구 자리: 모두의 화면에서 같은 곳에 보이도록 고정된 값이에요
@@ -1399,7 +1455,9 @@ const GEO = {
   pool:{ X0:24, X1:336, Y0:84, LH:24 },
   bike:{ cx:190, cy:196, rx:150, ry:12 },
   slide:{ lx:32 },
-  dive:{ tx:348, bx:314, by:108 }
+  dive:{ tx:348, bx:314, by:108 },
+  stage:{ xs:[48, 86], y:172 },
+  photo:{ xs:[176, 196], y:142 }
 };
 // 공룡 미끄럼틀이 지나가는 길 (목 위에서 꼬리 끝까지, 꼬리 쪽에서는 빙글빙글 돌아요)
 const SLP = [[52,66],[64,76],[78,86],[96,91],[116,93],[134,98],[150,105],[162,114],[150,122],[134,128],[148,136],[162,142],[174,150]];
@@ -1437,13 +1495,13 @@ function paintDino(g){
   for(let y = 72; y < 152; y += 8) g.fillRect(27, y, 11, 2);
   g.fillStyle = '#e5484d'; g.fillRect(170, 150, 10, 3);                    // 도착 매트
 }
-const CAP = { swing:2, seesaw:2, bar:2, monkey:4, bike:2, kick:2, slide:3, dive:2, lane0:1, lane1:1, lane2:1, lane3:1, lane4:1 };
+const CAP = { swing:2, seesaw:2, bar:2, monkey:4, bike:2, kick:2, slide:3, dive:2, stage:2, photo:2, lane0:1, lane1:1, lane2:1, lane3:1, lane4:1 };
 const SPOTS = {
-  plaza:[['swing','그네'], ['seesaw','시소'], ['bar','철봉'], ['monkey','구름사다리']],
-  garden:[['bike','자전거'], ['kick','킥보드'], ['slide','공룡 미끄럼틀']],
+  plaza:[['swing','그네'], ['seesaw','시소'], ['bar','철봉'], ['monkey','구름사다리'], ['stage','노래 무대']],
+  garden:[['bike','자전거'], ['kick','킥보드'], ['slide','공룡 미끄럼틀'], ['photo','포토존']],
   pool:[['lane0','1레인'], ['lane1','2레인'], ['lane2','3레인'], ['lane3','4레인'], ['lane4','5레인'], ['dive','다이빙대']]
 };
-const ACT_OK = /^(swing|seesaw|bar|monkey|bike|kick|slide|dive|lane[0-4])$/;
+const ACT_OK = /^(swing|seesaw|bar|monkey|bike|kick|slide|dive|stage|photo|lane[0-4])$/;
 
 function lineTo(g, x0, y0, x1, y1, c){
   g.fillStyle = c; const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
@@ -1474,6 +1532,12 @@ const bg = document.createElement('canvas'); bg.width = PW; bg.height = PH;
   g.fillStyle = '#4f8cf0'; g.fillRect(284, 102, 4, 50); g.fillRect(350, 102, 4, 50);
   g.fillStyle = '#6aa6ff'; g.fillRect(284, 100, 70, 3); g.fillRect(284, 108, 70, 2);
   for(let x = 290; x < 350; x += 8) g.fillRect(x, 100, 2, 10);
+  // 노래 무대
+  g.fillStyle = '#5a3a8a'; g.fillRect(26, 146, 82, 22); g.fillStyle = '#7a56b0'; g.fillRect(26, 146, 82, 3);
+  g.fillStyle = '#c0504d'; g.fillRect(24, 144, 12, 26); g.fillRect(98, 144, 12, 26); g.fillStyle = '#e5736f'; g.fillRect(24, 144, 12, 3); g.fillRect(98, 144, 12, 3);
+  pattern(['00100','00100','11111','01110','10101'], 62, 152, '#ffd23f', g); pattern(['00100','01110','11111','01110','00100'], 80, 156, '#ff7aa8', g);
+  g.fillStyle = '#d9a05b'; g.fillRect(20, 168, 94, 6); g.fillStyle = '#a8703a'; g.fillRect(20, 174, 94, 9); g.fillStyle = '#e8bb7c'; g.fillRect(20, 168, 94, 1);
+  for(let x = 28; x < 110; x += 14){ g.fillStyle = '#ffd23f'; g.fillRect(x, 177, 4, 2); }
   // 모래놀이터와 벤치
   ell(54, 206, 40, 10, '#a8703a', g); ell(54, 206, 36, 8, '#f0dca0', g);
   g.fillStyle = '#e5484d'; g.fillRect(44, 200, 6, 5); g.fillStyle = '#4f8cf0'; g.fillRect(66, 205, 5, 4);
@@ -1504,6 +1568,8 @@ const bgG = document.createElement('canvas'); bgG.width = PW; bgG.height = PH;
   g.fillStyle = '#8a5a35'; g.fillRect(96, 100, 28, 3); g.fillRect(96, 104, 28, 3); g.fillRect(98, 107, 2, 5); g.fillRect(120, 107, 2, 5);
   [[60,126,'#ffd23f'],[190,98,'#ff9db0']].forEach(([x,y,c]) => { g.fillStyle = c; g.fillRect(x, y, 3, 3); g.fillRect(x + 4, y, 3, 3); g.fillStyle = '#2a2a4e'; g.fillRect(x + 3, y, 1, 3); });
   const gg = bgG.getContext('2d'); gg.imageSmoothingEnabled = false; gg.drawImage(src, 0, 0, PW, PH); paintDino(gg);
+  gg.fillStyle = '#ffffff'; gg.fillRect(176, 112, 6, 1);                      // 꽃 아치 포토존 표지
+  gg.fillStyle = '#8a5a35'; gg.fillRect(224, 153, 1, 12); gg.fillRect(230, 153, 1, 12);   // 카메라 삼각대
 })();
 
 /* 수영장 배경: 레인 5개 */
@@ -1571,6 +1637,8 @@ function slotStart(act, rank){
   if(act === 'seesaw') return { x:rank === 0 ? GEO.seesaw.cx - GEO.seesaw.half : GEO.seesaw.cx + GEO.seesaw.half, fl:164 };
   if(act === 'bar') return { x:GEO.bar.xs[rank], fl:158 };
   if(act === 'monkey') return { x:GEO.monkey.x0 - 8, fl:158 + rank*5 };
+  if(act === 'stage') return { x:GEO.stage.xs[rank], fl:GEO.stage.y + 14 };
+  if(act === 'photo') return { x:GEO.photo.xs[rank], fl:GEO.photo.y + 12 };
   if(act === 'bike') return { x:GEO.bike.cx + GEO.bike.rx*(rank ? -1 : 1), fl:GEO.bike.cy };
   if(act === 'kick') return { x:34, fl:172 + rank*7 };
   if(act === 'slide') return { x:GEO.slide.lx, fl:152 };
@@ -1611,7 +1679,12 @@ function stopAct(update = true){
   setPresence({ act:null, t0:null });
   if(ME && !ME.preview && secs > 5){
     ME.joy = clamp(ME.joy + Math.min(15, secs/5)); ME.energy = clamp(ME.energy - playDrain(ME, secs)); ME.full = clamp(ME.full - Math.min(10, secs/12));
-    const fit = !(k === 'swing' || k === 'seesaw' || k === 'slide');
+    const fit = !(k === 'swing' || k === 'seesaw' || k === 'slide' || k === 'stage' || k === 'photo');
+    if((k === 'stage' || k === 'photo') && secs >= 20){                                  // 사람들 앞에 서면 매력이 올라요
+      if(ME.chaDate !== todayKey()){ ME.chaDate = todayKey(); ME.chaN = 0; }
+      if(ME.chaN < 4){ const aud = Math.max(0, plazaList.length - 1), gain = 1 + (aud >= 1 ? 1 : 0); ME.chaN++; ME.cha += gain; plazaMsg = '매력 +' + gain + (aud >= 1 ? ' (구경한 친구 ' + aud + '명 덕분이에요!)' : ' (친구가 구경하면 +2예요)') + ' · 오늘 ' + ME.chaN + '/4'; plazaUntil = performance.now() + 5000; }
+      else { plazaMsg = '오늘은 매력 연습을 충분히 했어요. 내일 또 해요!'; plazaUntil = performance.now() + 4000; }
+    }
     addFat(ME, fit ? -Math.min(5, secs/15) : -Math.min(1.5, secs/40));
     if(ME.fitDate !== todayKey()){ ME.fitDate = todayKey(); ME.fitN = 0; }
     if(fit && secs >= 20 && ME.fitN < 3){ ME.fitN++; ME.str++; plazaMsg = '운동했어요! 체력 +1 (오늘 ' + ME.fitN + '/3)'; plazaUntil = performance.now() + 4000; }
@@ -1627,6 +1700,8 @@ function actMsg(){
   if(k === 'swing') return '그네를 타고 있어요. 높이높이~';
   if(k === 'bar') return '철봉에 매달려 턱걸이 중!';
   if(k === 'monkey') return '구름사다리를 건너는 중!';
+  if(k === 'stage') return plazaList.length > 1 ? '노래 무대에서 공연 중! 구경하는 친구가 있어서 박수를 받아요.' : '노래 무대에서 노래 연습 중! 구경하는 친구가 있으면 매력이 더 올라요.';
+  if(k === 'photo') return plazaList.length > 1 ? '꽃 아치 앞에서 사진을 찰칵! 친구들이 지켜봐요.' : '꽃 아치 앞에서 포즈를 잡는 중!';
   if(k === 'bike') return '자전거를 타고 씽씽 달려요!';
   if(k === 'kick') return '킥보드를 타고 쌩쌩!';
   if(k === 'slide') return '공룡 미끄럼틀을 타고 빙글빙글 내려와요!';
@@ -1732,6 +1807,20 @@ function poseOf(id, w, gp, now, h){
     const G = GEO.monkey, u = ((ph/9) + rank*.23) % 1, x = G.x0 + u*(G.x1 - G.x0), fl = G.y + h + 5 + 1.5*Math.sin(ph*6), sw = Math.sin(ph*3) > 0 ? 1 : -1;
     return { x, fl, rot:0, after:g => { lineTo(g, x - 4, fl - h*.55, x - 4 + 4*sw, G.y, '#2a2a4e'); lineTo(g, x + 4, fl - h*.55, x + 4 + 4*sw, G.y, '#2a2a4e'); rect(x - 5 + 4*sw, G.y - 1, 3, 3, '#ffe0c0', g); rect(x + 3 + 4*sw, G.y - 1, 3, 3, '#ffe0c0', g); } };
   }
+  if(w.act === 'stage'){
+    const x = GEO.stage.xs[rank], y = GEO.stage.y - Math.abs(Math.sin(ph*5 + rank))*2.5, face = rank ? -1 : 1;
+    return { x, fl:y, rot:.06*Math.sin(ph*5 + rank), scale:.62, face, after:g => {
+      rect(x + 7*face, y - 18, 1, 14, '#6b5a4a', g); ell(x + 7*face, y - 19, 2, 2, '#444466', g);
+      for(let i = 0; i < 3; i++){ const nx = x - 10 + i*10, ny = y - 30 - md(ph*16 + i*9, 22); pattern(PAT.note, nx, ny, ['#ffd23f','#ff7aa8','#9bb3e6'][i], g); }
+    } };
+  }
+  if(w.act === 'photo'){
+    const x = GEO.photo.xs[rank], fl = GEO.photo.y + 12, hop = Math.abs(Math.sin(ph*2.2 + rank))*3;
+    return { x, fl:fl - hop, rot:0, scale:.62, face:1, after:g => {
+      if(Math.floor(ph*2 + rank) % 2 === 0) pattern(PAT.spark, x + 9, fl - 26 - hop, '#ffffff', g);
+      pattern(PAT.heart, x - 12, fl - 22 - md(ph*10 + rank*7, 16), '#ff7a96', g);
+    } };
+  }
   if(w.act === 'bike'){
     const G = GEO.bike, sg = rank ? -1 : 1, a = ph*.5*sg + rank*Math.PI, x = G.cx + G.rx*Math.cos(a), y = G.cy + G.ry*Math.sin(a), face = (-Math.sin(a)*sg) >= 0 ? 1 : -1;
     return { x, fl:y - 5, rot:0, scale:.62, face, after:g => {
@@ -1774,6 +1863,10 @@ function poseOf(id, w, gp, now, h){
 }
 function drawEquip(g, t, gp, now){
   if(place === 'plaza'){
+    (gp.stage || []).forEach((r, i) => {                                                    // 무대 조명
+      const px = GEO.stage.xs[i] || 60; g.fillStyle = 'rgba(255,240,150,.20)';
+      g.beginPath(); g.moveTo(px - 3, 138); g.lineTo(px + 3, 138); g.lineTo(px + 20, GEO.stage.y + 6); g.lineTo(px - 20, GEO.stage.y + 6); g.closePath(); g.fill();
+    });
     const G = GEO.swing;
     for(let i = 0; i < 2; i++){
       const rid = gp.swing && gp.swing[i], th = rid ? .6*Math.sin((now - rid.t0)/1000*2.2 + i*1.7) : .06*Math.sin(t*1.4 + i);
@@ -1785,6 +1878,12 @@ function drawEquip(g, t, gp, now){
     const phi = riders.length >= 2 ? .24*Math.sin((now - riders[0].t0)/1000*2.4) : 0, ex = S2.half*Math.cos(phi), ey = S2.half*Math.sin(phi);
     for(let k = 0; k < 3; k++) lineTo(g, S2.cx - ex, S2.cy + ey + k, S2.cx + ex, S2.cy - ey + k, k === 1 ? '#e5484d' : '#8f2f2d');
     rect(S2.cx - 3, S2.cy - 2, 6, 6, '#6b5a4a', g);
+  } else if(place === 'garden'){
+    if(gp.photo && gp.photo.length){                                                         // 사진 찍는 번쩍임
+      const ft = (now/1000) % 2.4;
+      if(ft < .18){ g.fillStyle = 'rgba(255,255,255,' + (.55*(1 - ft/.18)) + ')'; g.fillRect(150, 100, 80, 60); }
+      rect(222, 146, 10, 7, '#2a2a4e', g); rect(225, 143, 4, 3, '#2a2a4e', g); rect(227, 148, 3, 3, ft < .18 ? '#ffffff' : '#9bb3e6', g);
+    }
   } else if(place === 'pool'){
     const P = GEO.pool;
     for(let i = 0; i < 5; i++) for(let k = 0; k < 7; k++){
@@ -2172,12 +2271,12 @@ function render(){
   setBar('full', S.full); setBar('joy', S.joy); setBar('energy', S.energy); setBar('clean', S.clean); setBar('health', S.health);
   STATS.forEach(([k]) => { $('#s-' + k).textContent = S[k]; });
   const egg = S.stage === 'egg', sl = S.sleeping;
-  const need = { feed:S.full < 40, clean:S.poops.length > 0, bath:S.clean < 40, sleep:S.energy < 20 && !sl, med:S.sick, play:S.joy < 30, scold:S.tantrum > 0 };
+  const need = { feed:S.full < 40, clean:S.poops.length > 0, bath:S.clean < 40, sleep:S.energy < 20 && !sl, med:S.sick, play:S.joy < 30, scold:S.tantrum > 0, shop:S.energy < 20 && !sl };
   ACTS.forEach(([k]) => {
     const b = $('#a-' + k);
     let off = (egg || other) && k !== 'menu';
     if(k === 'menu') off = other || S.preview;
-    if(!egg && sl && ['feed','snack','play','lesson','job','scold','bath'].includes(k)) off = true;
+    if(!egg && sl && ['feed','snack','play','lesson','job','scold','bath','shop'].includes(k)) off = true;
     if(activity) off = true;
     if((S.gone || S.hosp) && k !== 'menu') off = true;
     b.disabled = off;
