@@ -526,7 +526,7 @@ function step(dt, away){
   } else {
     s.energy = clamp(s.energy - dt*0.00139*(1 - fitF(s))*(1 + Math.max(0, s.fat - 60)/100));      // 살이 많이 찌면 더 쉽게 지쳐요
   }
-  addFat(s, -(dt*0.0000926*(sl ? .5 : 1)*(1 + fitF(s)*.5) + (s.full < 10 ? dt*0.0001 : 0)));      // 가만히 있어도 조금씩 빠져요
+  addFat(s, -(dt*0.0000926*(sl ? .5 : 1)*(1 + fitF(s)*.5) + (s.full < 5 ? dt*0.00004 : 0)));      // 가만히 있어도 조금씩 빠져요
   if(s.digest > 0){
     s.poopT += dt;
     if(s.poopT >= 2400){
