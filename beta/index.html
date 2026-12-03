@@ -121,8 +121,8 @@ h1{font-family:var(--font-display); font-weight:400; font-size:1.55rem; margin:0
 .spots .act.on{border-color:var(--accent); box-shadow:0 0 0 2px var(--accent) inset}
 .spotHint{margin:0; color:var(--muted); font-size:.85rem}
 .spotHint:empty{display:none}
-@media (orientation:landscape) and (max-height:600px){
-  body.inPlay .app{max-width:min(980px, 128vh)}
+@media (orientation:landscape){
+  body.inPlay .app{max-width:min(980px, 135vh)}
 }
 .scene[hidden]{display:none}
 #lobby,#inPlace{display:flex; flex-direction:column; gap:12px}
@@ -1299,11 +1299,11 @@ const PLACES = [
 const GEO = {
   swing:{ px:[58, 86], py:80, L:36 },
   seesaw:{ cx:172, cy:142, half:38 },
-  bar:{ y:108, xs:[240, 252, 264] },
+  bar:{ y:108, xs:[243, 265] },
   monkey:{ x0:290, x1:346, y:104 },
   pool:{ X0:24, X1:336, Y0:84, LH:24 }
 };
-const CAP = { swing:2, seesaw:2, bar:3, monkey:4, lane0:1, lane1:1, lane2:1, lane3:1, lane4:1 };
+const CAP = { swing:2, seesaw:2, bar:2, monkey:4, lane0:1, lane1:1, lane2:1, lane3:1, lane4:1 };
 const SPOTS = {
   plaza:[['swing','그네'], ['seesaw','시소'], ['bar','철봉'], ['monkey','구름사다리']],
   pool:[['lane0','1레인'], ['lane1','2레인'], ['lane2','3레인'], ['lane3','4레인'], ['lane4','5레인']]
@@ -1449,9 +1449,9 @@ function renderSpots(){
 const todayKey = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
 function startAct(k){
   if(!place || !ME || ME.preview || !CAP[k]) return;
-  if(myAct) stopAct(false);
   const gp = actGroups();
   if((gp[k] || []).filter(x => x.id !== myKey()).length >= CAP[k]){ plazaMsg = '지금은 자리가 없어요.'; plazaUntil = performance.now() + 2500; renderSay(); renderSpots(); return; }
+  if(myAct) stopAct(false);
   myAct = { act:k, t0:Date.now() };
   const sp = slotStart(k, (gp[k] || []).length);
   myTarget = { tx:sp.x, tf:sp.fl };
