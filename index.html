@@ -359,6 +359,7 @@ const IS_ART = !!(window.claude && window.claude.use);          // 게시 페이
 const FB_CFG = (!IS_ART && window.MG_FIREBASE) || null;          // 파이어베이스 설정이 있으면 가족 연결을 쓸 수 있어요
 let fam = FB_CFG ? loadFam() : null;                              // { code, owner } 또는 { solo:true }
 let watchPets = null;
+let fbBase = null, dupAsked = false, rawPets = {}, pendingHide = [];
 let ME = load();          // 내 친구
 let S = ME;               // 지금 화면에 보이는 친구 (가족 친구를 구경할 땐 그 친구)
 let V = null, viewId = null, quiet = false, tab = 'room';
@@ -1807,6 +1808,7 @@ async function pushDb(){
   if(!cloudRef || !ME || ME.preview || cloudRO) return;
   if(pushing){ pushAgain = true; return; }
   pushing = true; dirty = false; lastPush = Date.now();
+  if(pendingHide.length){ ME.supersedes = Array.from(new Set((ME.supersedes || []).concat(pendingHide))); pendingHide = []; }
   try{ ME.last = Date.now(); if(fam && fam.owner) ME.owner = fam.owner; await cloudRef.set(JSON.parse(JSON.stringify(ME))); }
   catch(e){ if(e && e.code === 'invalid_argument'){ cloudRO = true; } }
   pushing = false;
@@ -1863,13 +1865,61 @@ function selectMember(id){
 function onPets(snap){
   const m = {};
   snap.docs.forEach(d => { m[d.id] = d.data(); });
-  members = m;
+  rawPets = m;
+  members = visiblePets(m);
   if(V){
     if(!members[viewId]){ selectMember(myId); }
     else if(members[viewId].last !== V._src){ const shown = S === V; V = projected(members[viewId]); if(shown) S = V; }
   }
   renderStrip();
-  resolveNames().then(() => { render(); renderStrip(); });
+  resolveNames().then(() => { render(); renderStrip(); checkDup(); });
+}
+// 같은 이름의 주인이 새 친구로 옮겨 갔다고 표시한 예전 친구는 보이지 않게 해요
+function visiblePets(m){
+  const hid = new Set();
+  Object.keys(m).forEach(id => {
+    const q = m[id];
+    if(q && Array.isArray(q.supersedes)) q.supersedes.forEach(o => { if(o !== id && m[o] && m[o].owner && m[o].owner === q.owner) hid.add(o); });
+  });
+  const out = {};
+  Object.keys(m).forEach(id => { if(!hid.has(id)) out[id] = m[id]; });
+  return out;
+}
+function dupLabel(s){
+  return s.name + ' · ' + STAGE_KO[s.stage] + (s.stage === 'egg' ? '' : ' ' + (Math.floor((s.age || 0)/DAY) + 1) + '일째');
+}
+// 같은 이름으로 이미 키우던 친구가 있으면 한 마리만 남기도록 물어봐요
+function checkDup(){
+  if(dupAsked || !fbBase || !fam || !fam.owner || !myId || !ME) return;
+  const olds = Object.keys(members).filter(id => id !== myId && members[id] && members[id].owner === fam.owner)
+    .sort((a, b) => (members[b].last || 0) - (members[a].last || 0));
+  if(!olds.length) return;
+  if(!$('#backdrop').hidden && !ME.preview) return;          // 다른 창을 보고 있으면 나중에 물어봐요
+  dupAsked = true;
+  const old = olds[0], os = members[old], mine = (ME && !ME.preview) ? ME : null;
+  const hideOlds = () => { pendingHide = olds.slice(); if(mine){ save(); pushDb(); } };
+  const claim = () => {
+    const data = JSON.parse(JSON.stringify(os));
+    data.owner = fam.owner; data.preview = false; data.supersedes = Array.from(new Set((os.supersedes || []).concat(olds)));
+    adopt(data); save(); pushDb();
+  };
+  if(!mine){
+    openSheet('<h2>이미 키우던 친구가 있어요</h2>' +
+      '<p class="ink">\u2018' + escapeHtml(fam.owner) + '\u2019 이름으로 키우던 친구가 있어요: <b>' + escapeHtml(dupLabel(os)) + '</b>. 폰을 바꿨거나 브라우저를 새로 열었다면 이어받을 수 있어요.</p>' +
+      '<button class="btn" id="dupClaim">이어받기</button>' +
+      '<button class="btn ghost" id="dupNew">새로 시작하기 (예전 친구는 목록에서 숨겨요)</button>' +
+      '<button class="btn ghost" data-close>나중에</button>');
+    $('#dupClaim').onclick = () => { closeSheet(); claim(); };
+    $('#dupNew').onclick = () => { closeSheet(); hideOlds(); openIntro(); };
+  } else {
+    openSheet('<h2>같은 이름의 친구가 두 마리예요</h2>' +
+      '<p class="ink">\u2018' + escapeHtml(fam.owner) + '\u2019 이름으로 지금 폰의 <b>' + escapeHtml(dupLabel(ME)) + '</b>와 예전 친구 <b>' + escapeHtml(dupLabel(os)) + '</b>가 있어요. 한 마리만 남기는 게 좋아요.</p>' +
+      '<button class="btn" id="dupKeep">지금 친구만 남기기 (예전 친구는 숨겨요)</button>' +
+      '<button class="btn ghost" id="dupClaim">예전 친구 이어받기 (지금 친구는 없어져요)</button>' +
+      '<button class="btn ghost" data-close>나중에</button>');
+    $('#dupKeep').onclick = () => { closeSheet(); hideOlds(); };
+    $('#dupClaim').onclick = () => { closeSheet(); claim(); };
+  }
 }
 function adopt(c){
   ME = migrate(JSON.parse(JSON.stringify(c))); ME.preview = false; V = null; viewId = null;
@@ -1932,6 +1982,7 @@ async function connectFirebase(){
   const cred = await firebase.auth().signInAnonymously();
   myId = cred.user.uid;
   const base = firebase.database().ref('families/' + fam.code);
+  fbBase = base;
   const pref = base.child('pets/' + myId);
   cloudRef = {
     get: async () => { const s = await pref.get(); return { exists:s.exists(), data:() => s.val() }; },
