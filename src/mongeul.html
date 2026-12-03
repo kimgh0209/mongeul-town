@@ -451,6 +451,11 @@ function pickIll(s){
   if(s.energy < 12) return r < .5 ? 'flu' : 'cold';
   return ['cold', 'flu', 'covid'][Math.floor(r*3)];
 }
+// 능력치가 실제 생활처럼 영향을 줘요: 체력이 좋으면 덜 지치고 빨리 회복하고, 매력이 좋으면 손님을 만나는 일에서 더 벌어요
+const fitF = s => Math.min(.5, (s.str || 0)/160);
+const charmF = s => Math.min(.4, (s.cha || 0)/150);
+const eCost = (s, n) => Math.max(1, Math.round(n*(1 - fitF(s)*.8)));
+const playDrain = (s, secs) => Math.min(20, secs/6)*(1 - fitF(s)*.8);
 const hospFee = s => s.ill === 'covid' ? 50 : s.ill === 'cold' ? 20 : 35;
 const hospStay = s => s.ill === 'covid' ? 7200 : s.ill === 'cold' ? 0 : 3600;     // 초 (감기는 입원 없이 주사만)
 const illKo = s => (s && s.sick && s.ill && ILLS[s.ill]) ? ILLS[s.ill].ko : null;
@@ -485,10 +490,10 @@ function step(dt, away){
   s.full = clamp(s.full - dt*(sl?0.00083:0.00333));
   s.joy  = clamp(s.joy  - dt*(sl?0.00056:0.00222));
   if(sl){
-    s.energy = clamp(s.energy + dt*0.00833);
+    s.energy = clamp(s.energy + dt*0.00833*(1 + fitF(s)*1.4));
     if(s.energy >= 100 && !s.sick){ s.sleeping = false; say('잘 잤어요! 기운이 가득해요.', 4); }
   } else {
-    s.energy = clamp(s.energy - dt*0.00139);
+    s.energy = clamp(s.energy - dt*0.00139*(1 - fitF(s)));
   }
   if(s.digest > 0){
     s.poopT += dt;
@@ -516,7 +521,7 @@ function step(dt, away){
   }
   const bad = (s.full<10) + (s.clean<20) + (s.poops.length>=3) + (s.energy<8);
   if(bad > 0){
-    s.health = clamp(s.health - dt*0.0011*bad, 5, 100);
+    s.health = clamp(s.health - dt*0.0011*bad*(1 - fitF(s)*.8), 5, 100);
   } else if(!s.sick){
     s.health = clamp(s.health + dt*0.00167, 5, 100);
   } else if(sl){                                        // 약이 없어도 푹 자면 천천히 나아요
@@ -730,7 +735,7 @@ function openGame(){
     });
   };
   const done = (txt) => {
-    S.joy = clamp(S.joy + win*8); S.energy = clamp(S.energy - 12); S.full = clamp(S.full - 8);
+    S.joy = clamp(S.joy + win*8); S.energy = clamp(S.energy - eCost(S, 12)); S.full = clamp(S.full - 8);
     S.coins += win; S.nPlay = (S.nPlay || 0) + 1; S.playN = (S.playN || 0) + 1; S.playDate = todayKey();
     if(win >= 4){ S.cha++; }
     openSheet(
@@ -753,7 +758,7 @@ function openLessons(){
     '<button class="opt" data-l="' + l.k + '"' + (S.coins < LESSON_COST ? ' disabled' : '') + '><div><b>' + l.ko + '</b><small>' + l.d + '</small></div><em>' +
     (ACADEMIC.includes(l.k) ? (sb[l.k] || 0) + '점' : STAT_KO[l.stat]) + (SPECIES[S.species].aff === l.stat ? ' 쑥쑥' : '') + '</em></button>').join('');
   openSheet(
-    '<h2>무슨 수업을 할까요?</h2><p>수업료 ' + LESSON_COST + '코인. 에너지 18, 배부름 8이 줄고 기분이 조금 내려가요. 가진 코인 ' + S.coins + '</p>' +
+    '<h2>무슨 수업을 할까요?</h2><p>수업료 ' + LESSON_COST + '코인. 에너지 ' + eCost(S, 18) + ', 배부름 8이 줄고 기분이 조금 내려가요. 가진 코인 ' + S.coins + '</p>' +
     group('공부') + group('몸과 마음') +
     '<button class="btn ghost" data-close>그만두기</button>'
   );
@@ -766,7 +771,7 @@ function openLessons(){
     const g = 2 + (S.joy >= 60 ? 1 : 0) + (Math.random() < .3 ? 1 : 0) + (SPECIES[S.species].aff === l.stat ? 1 : 0);
     S[l.stat] += g; S.nStudy = (S.nStudy || 0) + 1; S.lastLesson = S.age;
     S.subj = S.subj || {}; S.subj[l.k] = (S.subj[l.k] || 0) + g;
-    S.energy = clamp(S.energy - 18); S.full = clamp(S.full - 8); S.joy = clamp(S.joy - 5);
+    S.energy = clamp(S.energy - eCost(S, 18)); S.full = clamp(S.full - 8); S.joy = clamp(S.joy - 5);
     closeSheet();
     const kind = ACADEMIC.includes(l.k) ? 'study:' + l.k : 'lesson:' + l.stat;
     startActivity(kind, l.ko + ' 수업 끝! ' + STAT_KO[l.stat] + ' +' + g + (ACADEMIC.includes(l.k) ? ' (' + l.ko + ' ' + S.subj[l.k] + '점)' : ''), 3.8);
@@ -784,18 +789,20 @@ function openReport(){
   openSheet('<h2>' + escapeHtml(S.name) + ' 성적표</h2>' + rows +
     '<p class="ink">' + ((sb[best] || 0) > 0 ? '가장 잘하는 과목은 ' + SUBJECTS.find(l => l.k === best).ko + '이에요.' : '아직 공부 과목을 배우지 않았어요.') + '</p>' +
     '<p>' + other + '</p>' +
+    '<p class="ink">체력 ' + S.str + ': 에너지가 ' + Math.round(fitF(S)*100) + '% 천천히 줄고, 잘 때 ' + Math.round(fitF(S)*140) + '% 더 빨리 차요. 힘든 일의 에너지 소모도 줄고 병에도 덜 걸려요.<br>매력 ' + S.cha + ': 거리 공연 보수 +' + Math.round(charmF(S)*150) + '%, 빵집·배달 보수 +' + Math.round(charmF(S)*100) + '%. 공연에서 팁을 받을 확률도 올라가요.</p>' +
     '<p>공부만이 전부는 아니에요. 몸과 마음, 일, 놀이도 골고루 해 보세요. 지금까지 수업 ' + (S.nStudy || 0) + '번, 알바 ' + (S.nWork || 0) + '번, 놀이 ' + (S.nPlay || 0) + '번을 했어요.</p>' +
     '<button class="btn" data-close>닫기</button>');
 }
 
 /* ---------- 알바 ---------- */
 function jobPay(j){
-  const mult = STAGE_PAY[S.stage] || .7;
-  return Math.round(j.pay * mult * (SPECIES[S.species].aff === null ? 1.2 : 1));
+  const mult = STAGE_PAY[S.stage] || .7, cf = charmF(S);
+  const cb = j.k === 'perform' ? 1 + cf*1.5 : (j.k === 'bakery' || j.k === 'delivery') ? 1 + cf : 1;      // 사람을 만나는 일은 매력이 도움이 돼요
+  return Math.round(j.pay * mult * (SPECIES[S.species].aff === null ? 1.2 : 1) * cb);
 }
 function openJobs(){
   openSheet(
-    '<h2>어떤 일을 할까요?</h2><p>일하면 코인을 벌지만 에너지 20, 배부름 12가 줄어요. 자라면 돈을 더 많이 벌어요. 가진 코인 ' + S.coins + '</p>' +
+    '<h2>어떤 일을 할까요?</h2><p>일하면 코인을 벌지만 에너지 ' + eCost(S, 20) + ', 배부름 12가 줄어요. 자라면 돈을 더 많이 벌어요. 가진 코인 ' + S.coins + '</p>' +
     JOBS.map(j => { const lock = j.minStage && STAGES.indexOf(S.stage) < STAGES.indexOf(j.minStage); return '<button class="opt" data-j="' + j.k + '"' + (lock ? ' disabled' : '') + '><div><b>' + j.ko + '</b><small>' + j.d + ' · ' + STAT_KO[j.stat] + '</small></div><em>' + (lock ? '아직 못 가요' : '약 ' + jobPay(j) + '코인') + '</em></button>'; }).join('') +
     '<button class="btn ghost" data-close>그만두기</button>'
   );
@@ -805,17 +812,19 @@ function openJobs(){
     if(S.energy < needE){ closeSheet(); say('너무 피곤해서 일할 수 없어요.'); return; }
     if(S.full < 12){ closeSheet(); say('배고파서 일할 힘이 없어요.'); return; }
     const r = Math.random(), great = r < .2, slip = r > .82;
-    const coin = Math.max(1, Math.round(jobPay(j) * (great ? 2 : slip ? .5 : 1)));
+    const base = Math.max(1, Math.round(jobPay(j) * (great ? 2 : slip ? .5 : 1)));
+    const tip = (j.k === 'perform' && !slip && Math.random() < .2 + charmF(S)) ? 2 + Math.floor(Math.random()*3) : 0;       // 공연은 팁을 받을 수 있어요
+    const coin = base + tip;
     const gain = (great ? 2 : 1) + (SPECIES[S.species].aff === j.stat ? 1 : 0);
     S[j.stat] += gain;
     if(j.alt && Math.random() < .5) S[j.alt] += 1;
     S.coins += coin; S.jobs[j.k] = (S.jobs[j.k] || 0) + 1; S.nWork = (S.nWork || 0) + 1; S.lastLesson = S.age;
-    S.energy = clamp(S.energy - (j.k === 'hunt' ? 32 : 20)); S.full = clamp(S.full - (j.k === 'hunt' ? 18 : 12));
+    S.energy = clamp(S.energy - eCost(S, j.k === 'hunt' ? 32 : 20)); S.full = clamp(S.full - (j.k === 'hunt' ? 18 : 12));
     S.joy = clamp(S.joy + (great ? 4 : slip ? -8 : -3));
     if(slip && j.k === 'patrol') S.health = clamp(S.health - 8, 5, 100);
     if(slip && j.k === 'hunt') S.health = clamp(S.health - 14, 5, 100);          // 토벌은 다칠 수도 있어요
     closeSheet();
-    startActivity('job:' + j.k, j.ko + (great ? ' 대성공! ' : slip ? ' 조금 실수했어요. ' : ' 끝! ') + '코인 +' + coin + ', ' + STAT_KO[j.stat] + ' +' + gain, j.k === 'hunt' ? 6 : 4.4);
+    startActivity('job:' + j.k, j.ko + (great ? ' 대성공! ' : slip ? ' 조금 실수했어요. ' : ' 끝! ') + '코인 +' + coin + (tip ? ' (팁 ' + tip + ' 포함)' : '') + ', ' + STAT_KO[j.stat] + ' +' + gain, j.k === 'hunt' ? 6 : 4.4);
     save(); render();
   });
 }
@@ -1559,7 +1568,7 @@ function stopAct(update = true){
   myAct = null;
   setPresence({ act:null, t0:null });
   if(ME && !ME.preview && secs > 5){
-    ME.joy = clamp(ME.joy + Math.min(15, secs/5)); ME.energy = clamp(ME.energy - Math.min(20, secs/6)); ME.full = clamp(ME.full - Math.min(10, secs/12));
+    ME.joy = clamp(ME.joy + Math.min(15, secs/5)); ME.energy = clamp(ME.energy - playDrain(ME, secs)); ME.full = clamp(ME.full - Math.min(10, secs/12));
     const fit = !(k === 'swing' || k === 'seesaw' || k === 'slide');
     if(ME.fitDate !== todayKey()){ ME.fitDate = todayKey(); ME.fitN = 0; }
     if(fit && secs >= 20 && ME.fitN < 3){ ME.fitN++; ME.str++; plazaMsg = '운동했어요! 체력 +1 (오늘 ' + ME.fitN + '/3)'; plazaUntil = performance.now() + 4000; }
@@ -2066,7 +2075,7 @@ function frame(now){
     else if(ME.hosp) forceLeave('병원에 입원해서 놀이터에서 돌아왔어요.');
     else if(ME.sleeping) forceLeave(jp(ME.name,'이','가') + ' 졸려서 집으로 돌아와 잠들었어요.');
     else if(ME.sick) forceLeave((illKo(ME) ? illKo(ME) + '에 걸려서 ' : '아파서 ') + '집으로 돌아왔어요. 전염병은 옮을 수 있어서 쉬어야 해요.');
-    else if(myAct && ME.energy - Math.min(20, (Date.now() - myAct.t0)/6000) < 8){ stopAct(); plazaMsg = '너무 지쳤어요. 이제 쉬어야 해요.'; plazaUntil = performance.now() + 4000; renderSay(); }
+    else if(myAct && ME.energy - playDrain(ME, (Date.now() - myAct.t0)/1000) < 8){ stopAct(); plazaMsg = '너무 지쳤어요. 이제 쉬어야 해요.'; plazaUntil = performance.now() + 4000; renderSay(); }
   }
   if(tab === 'plaza'){
     if(place){
