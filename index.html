@@ -114,6 +114,16 @@ h1{font-family:var(--font-display); font-weight:400; font-size:1.55rem; margin:0
 .act[disabled]{opacity:.4; cursor:default}
 .act.need{border-color:var(--accent); box-shadow:0 0 0 2px var(--accent) inset}
 .emotes{display:grid; grid-template-columns:repeat(4,1fr); gap:6px}
+.spots{display:grid; grid-template-columns:repeat(auto-fit,minmax(74px,1fr)); gap:6px}
+.spots[hidden]{display:none}
+.spots .act{min-height:52px; padding:8px 2px 6px; font-size:.82rem}
+.spots .act small{font-weight:500; font-size:.7rem; color:var(--muted)}
+.spots .act.on{border-color:var(--accent); box-shadow:0 0 0 2px var(--accent) inset}
+.spotHint{margin:0; color:var(--muted); font-size:.85rem}
+.spotHint:empty{display:none}
+@media (orientation:landscape){
+  body.inPlay .app{max-width:min(980px, 135vh)}
+}
 .scene[hidden]{display:none}
 #lobby,#inPlace{display:flex; flex-direction:column; gap:12px}
 #lobby[hidden],#inPlace[hidden]{display:none}
@@ -191,7 +201,7 @@ input[type=text]{font:inherit; font-size:1.05rem; width:100%; padding:11px 14px;
 
   <div class="scene" id="scene">
     <canvas id="cv" width="384" height="264" tabindex="0" aria-label="친구의 방. 친구를 누르면 쓰다듬고, 응가를 누르면 치워요."></canvas>
-    <canvas id="pz" width="576" height="360" hidden aria-label="가족 친구들이 모이는 운동장"></canvas>
+    <canvas id="pz" width="720" height="448" hidden aria-label="가족 친구들이 모이는 놀이터"></canvas>
     <div class="labels" id="labels" hidden></div>
   </div>
 
@@ -216,6 +226,8 @@ input[type=text]{font:inherit; font-size:1.05rem; width:100%; padding:11px 14px;
       <div class="places" id="places"></div>
     </div>
     <div id="inPlace" hidden>
+    <div class="spots" id="spots" hidden></div>
+    <p class="spotHint" id="spotHint"></p>
     <div class="emotes" id="emotes">
       <button class="act" data-e="hi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V6a1.5 1.5 0 0 1 3 0v4M10 10V4.5a1.5 1.5 0 0 1 3 0V10M13 10V5.5a1.5 1.5 0 0 1 3 0V11M16 9.5a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7h-1a6 6 0 0 1-5-3l-2-3.5a1.5 1.5 0 0 1 2.4-1.7L7 14"/></svg><span>인사</span></button>
       <button class="act" data-e="heart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg><span>하트</span></button>
@@ -240,7 +252,7 @@ const AWAY_CAP = 12*3600;        // 자리를 비운 동안 줄어드는 상태�
 const isNight = () => { const h = new Date().getHours(); return h >= 21 || h < 6; };   // 방 창문도 진짜 시간을 따라가요
 const SAVE = 'mongeul-pet-v1';
 const W = 192, H = 132, FLOOR = 104;
-const PW = 288, PH = 180;
+const PW = 360, PH = 224;
 const INK = '#2a2a4e';
 const $ = s => document.querySelector(s);
 const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
@@ -371,6 +383,7 @@ const anim = { eat:0, happy:0, wobble:0 };
 const pet = { x:96, tx:96, vx:0, wait:2 };
 let parts = [], pparts = [], bubbles = {}, plazaList = [], lastEmote = 0;
 let activity = null;
+let myAct = null;
 let place = null, myTarget = null, whereRemote = {}, WH = {}, posMap = {};   // 내가 놀러 간 곳, 걸어갈 자리, 다른 가족이 있는 곳
 const t0 = performance.now();
 let lastTick = Date.now(), lastSave = 0;
@@ -436,7 +449,7 @@ function stageOf(s){
 function runAway(s){
   s.runaways = (s.runaways || 0) + 1; s.mistakes += 2; s.neglect = 0; s.sleeping = false; s.tantrum = 0;
   s.gone = { at:Date.now() };
-  if(s === ME && place){ place = null; myTarget = null; setPresence({ at:null, tx:null, tf:null }); }
+  if(s === ME && place){ place = null; myTarget = null; myAct = null; setPresence({ at:null, tx:null, tf:null, act:null, t0:null }); }
   say(jp(s.name,'이','가') + ' 쪽지를 남기고 집을 나갔어요…', 6);
 }
 function step(dt, away){
@@ -554,6 +567,7 @@ function renderSay(){
     const pl = PLACES.find(p => p.k === place);
     const m = !pl ? '놀러 갈 곳을 골라 보세요. 같은 곳에 간 가족을 만날 수 있어요.'
       : (plazaMsg && performance.now() < plazaUntil) ? plazaMsg
+      : myAct ? actMsg()
       : (plazaList.length > 1 ? plazaList.length + '명이 모였어요. 바닥을 누르면 그쪽으로 걸어가요.' : '아직 나 혼자예요. 가족이 같은 곳으로 놀러 오면 만날 수 있어요.');
     $('#say').innerHTML = '<b>' + (pl ? pl.ko : '놀러가기') + '</b><span>' + escapeHtml(m) + '</span>';
     return;
@@ -647,8 +661,14 @@ function act(k){
 }
 
 /* ---------- 놀이 ---------- */
+function playLeft(){
+  const k = todayKey();
+  if(S.playDate !== k){ S.playDate = k; S.playN = 0; }
+  return Math.max(0, 5 - (S.playN || 0));
+}
 function openGame(){
   if(S.energy < 15){ say('너무 졸려서 놀 수 없어요.'); return; }
+  if(playLeft() <= 0){ say('오늘은 5번 다 놀았어요. 내일 또 놀아요! (놀러가기 탭의 놀이터는 계속 갈 수 있어요)', 5); return; }
   let round = 0, win = 0;
   const draw = (res) => {
     openSheet(
@@ -668,11 +688,11 @@ function openGame(){
   };
   const done = (txt) => {
     S.joy = clamp(S.joy + win*8); S.energy = clamp(S.energy - 12); S.full = clamp(S.full - 8);
-    S.coins += win; S.nPlay = (S.nPlay || 0) + 1;
+    S.coins += win; S.nPlay = (S.nPlay || 0) + 1; S.playN = (S.playN || 0) + 1; S.playDate = todayKey();
     if(win >= 4){ S.cha++; }
     openSheet(
       '<h2>' + (win >= 3 ? '신나게 놀았어요!' : '그래도 즐거웠어요') + '</h2>' +
-      '<p class="ink">' + txt + ' 5번 중 ' + win + '번 맞혔어요. 기분 +' + (win*8) + ', 코인 +' + win + (win >= 4 ? ', 매력 +1' : '') + '</p>' +
+      '<p class="ink">' + txt + ' 5번 중 ' + win + '번 맞혔어요. 기분 +' + (win*8) + ', 코인 +' + win + (win >= 4 ? ', 매력 +1' : '') + ' (오늘 놀기 ' + S.playN + '/5)</p>' +
       '<button class="btn" data-close>닫기</button>'
     );
     burst(pet.x, FLOOR-30, win >= 3 ? 'heart' : 'spark', 5);
@@ -1255,68 +1275,89 @@ function redrawIntro(){
   });
 }
 
-/* ---------- 운동장 ---------- */
-const bg = document.createElement('canvas'); bg.width = PW; bg.height = PH;
-(function paintPlaza(){
-  const g = bg.getContext('2d');
-  g.fillStyle = '#bfe6ff'; g.fillRect(0, 0, PW, 70);
-  g.fillStyle = '#d6f0ff'; g.fillRect(0, 40, PW, 30);
-  [[30,16],[150,26],[236,12]].forEach(([x,y]) => { ell(x, y, 16, 5, '#ffffff', g); ell(x + 10, y - 4, 10, 5, '#ffffff', g); });
-  g.fillStyle = '#9ad67c'; g.fillRect(0, 62, PW, 22);
-  ell(60, 64, 60, 12, '#9ad67c', g); ell(230, 66, 70, 14, '#8ccf70', g);
-  g.fillStyle = '#86cc68'; g.fillRect(0, 76, PW, PH - 76);
-  g.fillStyle = '#7ac15d';
-  for(let i = 0; i < 160; i++){ const x = (i*53)%PW, y = 80 + (i*37)%(PH-84); g.fillRect(x, y, 1, 2); g.fillRect(x + 2, y + 1, 1, 2); }
-  // 흙길
-  ell(150, 150, 120, 14, '#ead7a8', g); ell(150, 150, 100, 9, '#f2e3bb', g);
-  // 나무
-  g.fillStyle = '#8a5a35'; g.fillRect(262, 56, 6, 26); ell(265, 48, 20, 16, '#4fa05a', g); ell(258, 54, 12, 9, '#5fb36a', g);
-  g.fillStyle = '#8a5a35'; g.fillRect(18, 62, 5, 20); ell(20, 54, 15, 12, '#4fa05a', g);
-  // 그네
-  g.fillStyle = '#c0504d'; g.fillRect(196, 70, 3, 28); g.fillRect(236, 70, 3, 28); g.fillRect(196, 70, 43, 3);
-  g.fillStyle = '#6b5a4a'; g.fillRect(208, 73, 1, 16); g.fillRect(224, 73, 1, 16); g.fillStyle = '#f2c14e'; g.fillRect(206, 89, 5, 2); g.fillRect(222, 89, 5, 2);
-  // 모래놀이터
-  ell(60, 100, 34, 9, '#a8703a', g); ell(60, 100, 30, 7, '#f0dca0', g);
-  g.fillStyle = '#e5484d'; g.fillRect(52, 94, 5, 4); g.fillStyle = '#4f8cf0'; g.fillRect(70, 98, 4, 3);
-  // 벤치
-  g.fillStyle = '#8a5a35'; g.fillRect(120, 86, 30, 3); g.fillRect(120, 90, 30, 3); g.fillRect(122, 93, 2, 5); g.fillRect(146, 93, 2, 5);
-  // 꽃
-  [[100,112],[104,116],[170,108],[176,112],[14,128],[270,130],[278,126]].forEach(([x,y],i) => { g.fillStyle = ['#ff9db0','#ffd23f','#ffffff'][i%3]; g.fillRect(x, y, 3, 3); g.fillStyle = '#4fa05a'; g.fillRect(x + 1, y + 3, 1, 3); });
-})();
+/* ---------- 놀러가기: 운동장, 정원, 수영장 ---------- */
 function hash01(str, k){
   let h = 2166136261; const s = str + ':' + k;
   for(let i = 0; i < s.length; i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
   return ((h >>> 0) % 10000)/10000;
 }
-// 모두의 화면에서 같은 위치에 보이도록, 시계(Date.now)만으로 위치를 정해요
-function plazaPos(id, nowSec){
-  const a = hash01(id,1), b = hash01(id,2), c = hash01(id,3), d = hash01(id,4);
-  const p1 = nowSec*0.09*(0.7 + a*0.6) + b*6.283, p2 = nowSec*0.06*(0.7 + c*0.6) + d*6.283;
-  return { x: 30 + (0.5 + 0.5*Math.sin(p1))*(PW - 60), fl: 124 + (0.5 + 0.5*Math.sin(p2))*36, dir: Math.cos(p1) };
-}
 const SIZE_H = { egg:40, baby:38, child:50, teen:62, adult:76 };
-const depthScale = fl => 0.6 + 0.3*Math.max(0, Math.min(1, (fl - 124)/36));
+const FLR = { plaza:[160, 222], garden:[160, 222], pool:[212, 222] };         // 걸어 다닐 수 있는 바닥 높이
+const depthScale = fl => place === 'pool' ? .6 : .62 + .3*Math.max(0, Math.min(1, (fl - 160)/62));
 const EMOTE = {
   hi:    { text:'안녕!',     kind:'star',  msg:'인사했어요' },
   heart: { text:'좋아해요!', kind:'heart', msg:'하트를 보냈어요' },
   clap:  { text:'짝짝짝!',   kind:'spark', msg:'박수를 쳐요' },
   dance: { text:'랄랄라~',   kind:'note',  msg:'춤을 춰요' }
 };
-/* ---------- 놀러가기: 운동장과 정원 ---------- */
 const PLACES = [
-  { k:'plaza',  ko:'운동장', desc:'그네와 모래놀이터가 있어요' },
-  { k:'garden', ko:'정원',   desc:'꽃밭과 연못이 있어요' }
+  { k:'plaza',  ko:'운동장', desc:'그네, 시소, 철봉, 구름사다리가 있어요' },
+  { k:'garden', ko:'정원',   desc:'꽃밭과 연못이 있어요' },
+  { k:'pool',   ko:'수영장', desc:'레인이 5개예요. 같이 수영해요' }
 ];
+// 놀이기구 자리: 모두의 화면에서 같은 곳에 보이도록 고정된 값이에요
+const GEO = {
+  swing:{ px:[58, 86], py:80, L:36 },
+  seesaw:{ cx:172, cy:142, half:38 },
+  bar:{ y:108, xs:[243, 265] },
+  monkey:{ x0:290, x1:346, y:104 },
+  pool:{ X0:24, X1:336, Y0:84, LH:24 }
+};
+const CAP = { swing:2, seesaw:2, bar:2, monkey:4, lane0:1, lane1:1, lane2:1, lane3:1, lane4:1 };
+const SPOTS = {
+  plaza:[['swing','그네'], ['seesaw','시소'], ['bar','철봉'], ['monkey','구름사다리']],
+  pool:[['lane0','1레인'], ['lane1','2레인'], ['lane2','3레인'], ['lane3','4레인'], ['lane4','5레인']]
+};
+const ACT_OK = /^(swing|seesaw|bar|monkey|lane[0-4])$/;
+
+function lineTo(g, x0, y0, x1, y1, c){
+  g.fillStyle = c; const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
+  for(let i = 0; i <= n; i++) g.fillRect(Math.round(x0 + (x1 - x0)*i/n), Math.round(y0 + (y1 - y0)*i/n), 1, 1);
+}
+function tree(g, x, y){ g.fillStyle = '#8a5a35'; g.fillRect(x - 3, y, 6, 30); ell(x, y - 6, 20, 17, '#4fa05a', g); ell(x - 7, y, 12, 9, '#5fb36a', g); }
+
+/* 운동장 배경 (그네, 시소, 철봉, 구름사다리의 고정된 부분) */
+const bg = document.createElement('canvas'); bg.width = PW; bg.height = PH;
+(function paintPlaza(){
+  const g = bg.getContext('2d');
+  g.fillStyle = '#bfe6ff'; g.fillRect(0, 0, PW, 80); g.fillStyle = '#d6f0ff'; g.fillRect(0, 46, PW, 34);
+  [[40,20],[190,32],[300,14]].forEach(([x,y]) => { ell(x, y, 18, 6, '#ffffff', g); ell(x + 12, y - 5, 12, 6, '#ffffff', g); });
+  g.fillStyle = '#9ad67c'; g.fillRect(0, 70, PW, 28); ell(80, 74, 76, 14, '#9ad67c', g); ell(290, 78, 84, 16, '#8ccf70', g);
+  g.fillStyle = '#86cc68'; g.fillRect(0, 92, PW, PH - 92);
+  g.fillStyle = '#7ac15d';
+  for(let i = 0; i < 220; i++){ const x = (i*53)%PW, y = 96 + (i*37)%(PH - 100); g.fillRect(x, y, 1, 2); g.fillRect(x + 2, y + 1, 1, 2); }
+  ell(180, 200, 160, 18, '#ead7a8', g); ell(180, 200, 134, 12, '#f2e3bb', g);
+  tree(g, 14, 62); tree(g, 346, 58);
+  // 그네 틀
+  g.fillStyle = '#c0504d'; g.fillRect(28, 78, 4, 70); g.fillRect(112, 78, 4, 70); g.fillRect(28, 76, 88, 4);
+  g.fillStyle = '#8f2f2d'; g.fillRect(28, 80, 88, 1);
+  // 시소 받침
+  g.fillStyle = '#6b5a4a'; g.beginPath(); g.moveTo(166, 152); g.lineTo(178, 152); g.lineTo(172, 142); g.closePath(); g.fill();
+  // 철봉
+  g.fillStyle = '#9aa0b5'; g.fillRect(236, 106, 4, 46); g.fillRect(268, 106, 4, 46); g.fillStyle = '#cfd6e6'; g.fillRect(236, 106, 36, 3);
+  // 구름사다리
+  g.fillStyle = '#4f8cf0'; g.fillRect(284, 102, 4, 50); g.fillRect(350, 102, 4, 50);
+  g.fillStyle = '#6aa6ff'; g.fillRect(284, 100, 70, 3); g.fillRect(284, 108, 70, 2);
+  for(let x = 290; x < 350; x += 8) g.fillRect(x, 100, 2, 10);
+  // 모래놀이터와 벤치
+  ell(54, 206, 40, 10, '#a8703a', g); ell(54, 206, 36, 8, '#f0dca0', g);
+  g.fillStyle = '#e5484d'; g.fillRect(44, 200, 6, 5); g.fillStyle = '#4f8cf0'; g.fillRect(66, 205, 5, 4);
+  g.fillStyle = '#8a5a35'; g.fillRect(124, 100, 34, 3); g.fillRect(124, 104, 34, 3); g.fillRect(126, 107, 2, 6); g.fillRect(154, 107, 2, 6);
+  [[100,172],[104,176],[198,170],[206,174],[16,196],[330,200],[338,196]].forEach(([x,y],i) => { g.fillStyle = ['#ff9db0','#ffd23f','#ffffff'][i%3]; g.fillRect(x, y, 3, 3); g.fillStyle = '#4fa05a'; g.fillRect(x + 1, y + 3, 1, 3); });
+})();
+
+/* 정원 배경: 288x180으로 그린 뒤 키워서 써요 */
 const bgG = document.createElement('canvas'); bgG.width = PW; bgG.height = PH;
 (function paintGarden(){
-  const g = bgG.getContext('2d');
-  g.fillStyle = '#d9f0ff'; g.fillRect(0, 0, PW, 60); g.fillStyle = '#eaf7ff'; g.fillRect(0, 36, PW, 24);
+  const src = document.createElement('canvas'); src.width = 288; src.height = 180;
+  const g = src.getContext('2d'), W0 = 288, H0 = 180;
+  g.fillStyle = '#d9f0ff'; g.fillRect(0, 0, W0, 60); g.fillStyle = '#eaf7ff'; g.fillRect(0, 36, W0, 24);
   [[48,18],[170,28],[250,14]].forEach(([x,y]) => { ell(x, y, 15, 5, '#ffffff', g); ell(x + 9, y - 4, 9, 5, '#ffffff', g); });
-  g.fillStyle = '#b5e29a'; g.fillRect(0, 54, PW, 26); ell(80, 58, 70, 10, '#b5e29a', g); ell(240, 60, 80, 12, '#a6d98a', g);
-  g.fillStyle = '#ffffff'; for(let x = 4; x < PW; x += 14){ g.fillRect(x, 60, 5, 20); } g.fillRect(0, 66, PW, 3); g.fillRect(0, 74, PW, 3);
-  g.fillStyle = '#93d07a'; g.fillRect(0, 80, PW, PH - 80);
+  g.fillStyle = '#b5e29a'; g.fillRect(0, 54, W0, 26); ell(80, 58, 70, 10, '#b5e29a', g); ell(240, 60, 80, 12, '#a6d98a', g);
+  g.fillStyle = '#ffffff'; for(let x = 4; x < W0; x += 14){ g.fillRect(x, 60, 5, 20); } g.fillRect(0, 66, W0, 3); g.fillRect(0, 74, W0, 3);
+  g.fillStyle = '#93d07a'; g.fillRect(0, 80, W0, H0 - 80);
   g.fillStyle = '#82c56a';
-  for(let i = 0; i < 150; i++){ const x = (i*47)%PW, y = 84 + (i*31)%(PH-88); g.fillRect(x, y, 1, 2); g.fillRect(x + 2, y + 1, 1, 2); }
+  for(let i = 0; i < 150; i++){ const x = (i*47)%W0, y = 84 + (i*31)%(H0 - 88); g.fillRect(x, y, 1, 2); g.fillRect(x + 2, y + 1, 1, 2); }
   ell(150, 156, 130, 12, '#efe0b5', g); ell(150, 156, 108, 8, '#f6ebc9', g);
   ell(226, 118, 46, 17, '#8a6b45', g); ell(226, 118, 42, 14, '#7dc6f0', g); ell(226, 117, 34, 10, '#a6dcf8', g);
   ell(214, 120, 7, 3, '#5fb36a', g); ell(238, 114, 6, 3, '#5fb36a', g); ell(238, 113, 2, 1, '#ff9db0', g);
@@ -1327,14 +1368,37 @@ const bgG = document.createElement('canvas'); bgG.width = PW; bgG.height = PH;
   g.fillStyle = '#8a5a35'; g.fillRect(268, 54, 6, 28); ell(271, 46, 20, 16, '#4fa05a', g); ell(264, 52, 12, 9, '#5fb36a', g);
   g.fillStyle = '#8a5a35'; g.fillRect(96, 100, 28, 3); g.fillRect(96, 104, 28, 3); g.fillRect(98, 107, 2, 5); g.fillRect(120, 107, 2, 5);
   [[60,126,'#ffd23f'],[190,98,'#ff9db0']].forEach(([x,y,c]) => { g.fillStyle = c; g.fillRect(x, y, 3, 3); g.fillRect(x + 4, y, 3, 3); g.fillStyle = '#2a2a4e'; g.fillRect(x + 3, y, 1, 3); });
+  const gg = bgG.getContext('2d'); gg.imageSmoothingEnabled = false; gg.drawImage(src, 0, 0, PW, PH);
 })();
-const BG = { plaza:bg, garden:bgG };
+
+/* 수영장 배경: 레인 5개 */
+const bgP = document.createElement('canvas'); bgP.width = PW; bgP.height = PH;
+(function paintPool(){
+  const g = bgP.getContext('2d'), P = GEO.pool;
+  g.fillStyle = '#cfeaff'; g.fillRect(0, 0, PW, 48);
+  [[50,14],[200,24],[310,10]].forEach(([x,y]) => { ell(x, y, 16, 5, '#ffffff', g); ell(x + 10, y - 4, 10, 5, '#ffffff', g); });
+  g.fillStyle = '#f6e7cf'; g.fillRect(0, 30, PW, 40);
+  for(let x = 14; x < PW - 20; x += 44){ g.fillStyle = '#8f6f4d'; g.fillRect(x, 38, 22, 20); g.fillStyle = '#8fd0ff'; g.fillRect(x + 2, 40, 18, 16); g.fillStyle = '#8f6f4d'; g.fillRect(x + 10, 40, 2, 16); }
+  g.fillStyle = '#e5484d'; g.fillRect(0, 66, PW, 3);
+  for(let x = 0; x < PW; x += 12){ g.fillStyle = ['#ffd23f','#4f8cf0','#ff7aa8'][(x/12)%3]; g.fillRect(x, 69, 6, 6); }
+  g.fillStyle = '#f2e6d0'; g.fillRect(0, 70, PW, PH - 70);
+  g.fillStyle = '#e6d6ba'; for(let y = 76; y < PH; y += 14) g.fillRect(0, y, PW, 1); for(let x = 0; x < PW; x += 20) g.fillRect(x, 70, 1, PH - 70);
+  g.fillStyle = '#3f7fa8'; g.fillRect(P.X0 - 5, P.Y0 - 5, P.X1 - P.X0 + 10, 5*P.LH + 10);
+  g.fillStyle = '#7ccdf2'; g.fillRect(P.X0, P.Y0, P.X1 - P.X0, 5*P.LH);
+  for(let i = 0; i < 5; i++){ const yc = P.Y0 + i*P.LH + P.LH/2; g.fillStyle = '#5fb2dc'; g.fillRect(P.X0 + 12, yc, P.X1 - P.X0 - 24, 1); }
+  for(let i = 1; i < 5; i++){ const y = P.Y0 + i*P.LH; for(let x = P.X0; x < P.X1; x += 6){ g.fillStyle = ((x - P.X0)/6)%2 ? '#ffffff' : '#e5484d'; g.fillRect(x, y - 1, 6, 2); } }
+  const D = { '1':['00100','01100','00100','00100','01110'], '2':['01110','10001','00110','01000','11111'], '3':['11110','00001','01110','00001','11110'], '4':['10010','10010','11111','00010','00010'], '5':['11111','10000','11110','00001','11110'] };
+  for(let i = 0; i < 5; i++){ const yc = P.Y0 + i*P.LH + P.LH/2; g.fillStyle = '#ffffff'; g.fillRect(3, yc - 8, 16, 16); g.fillStyle = '#e5484d'; g.fillRect(3, yc - 8, 16, 2); pattern(D[String(i + 1)], 8, yc - 3, '#2a2a4e', g); }
+  g.fillStyle = '#cfd6e6'; g.fillRect(P.X1 + 4, P.Y0 + 2, 2, 20); g.fillRect(P.X1 + 10, P.Y0 + 2, 2, 20); g.fillRect(P.X1 + 4, P.Y0 + 6, 8, 2); g.fillRect(P.X1 + 4, P.Y0 + 14, 8, 2);
+  ell(300, 206, 20, 5, '#e5484d', g); g.fillStyle = '#8a5a35'; g.fillRect(299, 196, 2, 12);
+})();
+const BG = { plaza:bg, garden:bgG, pool:bgP };
 
 const myKey = () => myId || 'me';
-// 지금 누가 어디에 있는지: 다른 가족은 실시간 접속 정보에서, 나는 내가 고른 곳에서 가져와요
+// 지금 누가 어디에서 무엇을 하는지: 다른 가족은 실시간 접속 정보에서, 나는 내가 고른 것에서 가져와요
 function peerWhere(){
   const w = Object.assign({}, whereRemote);
-  if(place && ME && !ME.preview) w[myKey()] = { at:place, tx:myTarget ? myTarget.tx : 0, tf:myTarget ? myTarget.tf : 0 };
+  if(place && ME && !ME.preview) w[myKey()] = { at:place, tx:myTarget ? myTarget.tx : 0, tf:myTarget ? myTarget.tf : 0, act:myAct ? myAct.act : null, t0:myAct ? myAct.t0 : 0 };
   else delete w[myKey()];
   return w;
 }
@@ -1350,20 +1414,89 @@ function renderPlaces(){
     const who = ids.map(id => id === myKey() ? '나' : nm(id)).join(', ');
     return '<button class="place" data-p="' + p.k + '"><b>' + p.ko + ' 놀러가기</b><small>' + escapeHtml(p.desc) + '</small><em class="' + (ids.length ? 'some' : '') + '">' + (ids.length ? ids.length + '명이 놀고 있어요: ' + escapeHtml(who) : '아직 아무도 없어요') + '</em></button>';
   }).join('');
-  $('#lobbyHint').textContent = room ? '가고 싶은 곳을 누르면 내 친구가 그곳으로 가요. 가족도 같은 곳을 누르면 서로 만날 수 있어요.' : '지금은 혼자 키우는 중이라 가족을 만날 수 없어요. 링크로 열고 가족을 초대하면 같이 모일 수 있어요.';
+  $('#lobbyHint').textContent = (room ? '가고 싶은 곳을 누르면 내 친구가 그곳으로 가요. 가족도 같은 곳을 누르면 서로 만날 수 있어요.' : '지금은 혼자 키우는 중이라 가족을 만날 수 없어요. 링크로 열고 가족을 초대하면 같이 모일 수 있어요.') + ' 폰을 가로로 돌리면 더 크게 보여요.';
+  renderSpots();
 }
+
+/* ---- 놀이기구 ---- */
+function actGroups(){
+  const ids = new Set(plazaList.map(x => x.id)), gp = {};
+  Object.keys(WH).forEach(id => { const w = WH[id]; if(ids.has(id) && w.at === place && w.act && CAP[w.act]) (gp[w.act] = gp[w.act] || []).push({ id, t0:w.t0 || 0 }); });
+  Object.keys(gp).forEach(k => gp[k].sort((a, b) => a.t0 - b.t0 || (a.id < b.id ? -1 : 1)));
+  return gp;
+}
+function slotStart(act, rank){
+  if(act === 'swing') return { x:GEO.swing.px[rank], fl:158 };
+  if(act === 'seesaw') return { x:rank === 0 ? GEO.seesaw.cx - GEO.seesaw.half : GEO.seesaw.cx + GEO.seesaw.half, fl:164 };
+  if(act === 'bar') return { x:GEO.bar.xs[rank], fl:158 };
+  if(act === 'monkey') return { x:GEO.monkey.x0 - 8, fl:158 + rank*5 };
+  if(act.indexOf('lane') === 0) return { x:GEO.pool.X0 + 22, fl:218 };
+  return null;
+}
+function renderSpots(){
+  const box = $('#spots'); if(!box) return;
+  const list = SPOTS[place] || [];
+  box.hidden = !list.length;
+  const gp = actGroups();
+  box.innerHTML = list.map(([k, ko]) => {
+    const n = (gp[k] || []).length, mine = myAct && myAct.act === k;
+    const full = !mine && n >= CAP[k];
+    return '<button class="act' + (mine ? ' on' : '') + '" data-spot="' + k + '"' + (full ? ' disabled' : '') + '><span>' + ko + '</span><small>' + (full ? '사용 중' : n + '/' + CAP[k]) + '</small></button>';
+  }).join('');
+  const hint = $('#spotHint');
+  if(hint) hint.textContent = !list.length ? '' : myAct ? '다시 누르거나 바닥을 누르면 그만해요.' : (place === 'pool' ? '타고 싶은 레인을 눌러요.' : '놀이기구를 누르면 내 친구가 타러 가요. 시소는 둘이 타야 움직여요.');
+}
+const todayKey = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
+function startAct(k){
+  if(!place || !ME || ME.preview || !CAP[k]) return;
+  const gp = actGroups();
+  if((gp[k] || []).filter(x => x.id !== myKey()).length >= CAP[k]){ plazaMsg = '지금은 자리가 없어요.'; plazaUntil = performance.now() + 2500; renderSay(); renderSpots(); return; }
+  if(myAct) stopAct(false);
+  myAct = { act:k, t0:Date.now() };
+  const sp = slotStart(k, (gp[k] || []).length);
+  myTarget = { tx:sp.x, tf:sp.fl };
+  setPresence({ act:k, t0:myAct.t0, tx:myTarget.tx, tf:myTarget.tf });
+  renderSpots(); renderSay();
+}
+function stopAct(update = true){
+  if(!myAct) return;
+  const secs = (Date.now() - myAct.t0)/1000, k = myAct.act;
+  myAct = null;
+  setPresence({ act:null, t0:null });
+  if(ME && !ME.preview && secs > 5){
+    ME.joy = clamp(ME.joy + Math.min(15, secs/5)); ME.energy = clamp(ME.energy - Math.min(20, secs/6)); ME.full = clamp(ME.full - Math.min(10, secs/12));
+    const fit = k === 'bar' || k === 'monkey' || k.indexOf('lane') === 0;
+    if(ME.fitDate !== todayKey()){ ME.fitDate = todayKey(); ME.fitN = 0; }
+    if(fit && secs >= 20 && ME.fitN < 3){ ME.fitN++; ME.str++; plazaMsg = '운동했어요! 체력 +1 (오늘 ' + ME.fitN + '/3)'; plazaUntil = performance.now() + 4000; }
+    save();
+  }
+  if(update){ renderSpots(); renderSay(); }
+}
+function toggleAct(k){ if(myAct && myAct.act === k) stopAct(); else startAct(k); }
+function actMsg(){
+  if(!myAct) return '';
+  const k = myAct.act, gp = actGroups();
+  if(k === 'seesaw') return (gp.seesaw || []).length >= 2 ? '들썩들썩! 시소를 타고 있어요.' : '시소는 혼자 탈 수 없어요. 친구가 같이 타러 오기를 기다려요…';
+  if(k === 'swing') return '그네를 타고 있어요. 높이높이~';
+  if(k === 'bar') return '철봉에 매달려 턱걸이 중!';
+  if(k === 'monkey') return '구름사다리를 건너는 중!';
+  return (+k.slice(4) + 1) + '레인에서 수영하는 중!';
+}
+
 function joinPlace(k){
   if(!ME || ME.preview) return;
   if(ME.stage === 'egg'){ plazaMsg = '아직 알이라서 놀러 갈 수 없어요.'; plazaUntil = performance.now() + 3000; renderSay(); return; }
-  place = k;
-  myTarget = { tx:60 + Math.random()*170, tf:130 + Math.random()*28 };
-  posMap[myKey()] = { x:PW/2, fl:152, face:1, moving:false };
-  setPresence({ pet:myId, at:k, tx:myTarget.tx, tf:myTarget.tf });
+  place = k; myAct = null;
+  const fr = FLR[k];
+  myTarget = { tx:60 + Math.random()*(PW - 120), tf:fr[0] + Math.random()*(fr[1] - fr[0]) };
+  posMap[myKey()] = { x:PW/2, fl:fr[1] - 4, face:1, moving:false, posedKey:'' };
+  setPresence({ pet:myId, at:k, tx:myTarget.tx, tf:myTarget.tf, act:null, t0:null });
   setTab('plaza');
 }
 function leavePlace(){
+  stopAct(false);
   place = null; myTarget = null;
-  setPresence({ at:null, tx:null, tf:null });
+  setPresence({ at:null, tx:null, tf:null, act:null, t0:null });
   setTab('plaza');
 }
 function buildPlaza(){
@@ -1391,39 +1524,107 @@ function buildPlaza(){
     const tg = box.querySelector('.tag[data-id="' + CSS.escape(x.id) + '"]');
     if(tg){ tg.textContent = x.s.name; tg.classList.toggle('me', x.me); tg.classList.toggle('on', online.has(x.id)); tg.title = (x.me ? '나' : nm(x.id)) + '의 ' + x.s.name; tg.setAttribute('aria-label', (x.me ? '내 ' : nm(x.id) + '의 ') + x.s.name + ' 방 구경'); }
   });
-  if(tab === 'plaza') renderPlaces();
+  if(tab === 'plaza'){ renderPlaces(); renderSay(); }
 }
-// 친구를 목표 자리로 천천히 걸어가게 해요
-function plazaStep(id, dt, stage){
+// 친구를 목표 자리로 천천히 걸어가게 해요. 놀이기구 자리에 닿으면 타기 시작해요
+function plazaStep(id, dt, stage, gp){
   const w = WH[id];
-  let tx, tf;
-  if(id === myKey() && myTarget){ tx = myTarget.tx; tf = myTarget.tf; }
+  let tx, tf, slot = null, key = '';
+  if(w && w.act && gp[w.act]){
+    const rank = gp[w.act].findIndex(x => x.id === id);
+    if(rank >= 0 && rank < CAP[w.act]){ slot = slotStart(w.act, rank); slot.rank = rank; key = w.act + ':' + (w.t0 || 0); }
+  }
+  const fr = FLR[place] || FLR.plaza;
+  if(slot){ tx = slot.x; tf = slot.fl; }
+  else if(id === myKey() && myTarget){ tx = myTarget.tx; tf = myTarget.tf; }
   else if(w && w.tx){ tx = w.tx; tf = w.tf; }
-  else { tx = 40 + hash01(id,5)*(PW - 80); tf = 130 + hash01(id,6)*30; }
+  else { tx = 40 + hash01(id,5)*(PW - 80); tf = fr[0] + hash01(id,6)*(fr[1] - fr[0]); }
   let p = posMap[id];
-  if(!p) p = posMap[id] = { x:tx, fl:tf, face:1, moving:false };
-  if(stage === 'egg'){ p.x = tx; p.fl = tf; p.moving = false; return p; }
+  if(!p) p = posMap[id] = { x:tx, fl:tf, face:1, moving:false, posedKey:'' };
+  if(p.posedKey && p.posedKey !== key){ p.posedKey = ''; p.fl = Math.max(p.fl, fr[0]); }       // 놀이기구에서 내려와요
+  if(key && p.posedKey === key) return { p, slot, key, posed:true };
+  if(stage === 'egg'){ p.x = tx; p.fl = tf; p.moving = false; return { p, slot:null, key:'', posed:false }; }
   const dx = tx - p.x, df = tf - p.fl, dist = Math.hypot(dx, df);
-  if(dist > 1.5){ const sp = Math.min(dist, 34*(dt || .016)); p.x += dx/dist*sp; p.fl += df/dist*sp; p.moving = true; if(Math.abs(dx) > 1) p.face = dx < 0 ? -1 : 1; }
+  if(dist > 1.5){ const sp = Math.min(dist, 42*(dt || .016)); p.x += dx/dist*sp; p.fl += df/dist*sp; p.moving = true; if(Math.abs(dx) > 1) p.face = dx < 0 ? -1 : 1; }
   else p.moving = false;
-  return p;
+  if(slot && dist <= 6){ p.posedKey = key; p.moving = false; return { p, slot, key, posed:true }; }
+  return { p, slot:null, key:'', posed:false };
+}
+// 놀이기구를 타는 모습: 위치와 기울기, 그리고 손이나 물을 덧그리는 함수
+function poseOf(id, w, gp, now, h){
+  const rank = gp[w.act].findIndex(x => x.id === id), ph = (now - (w.t0 || now))/1000;
+  if(w.act === 'swing'){
+    const G = GEO.swing, th = .6*Math.sin(ph*2.2 + rank*1.7);
+    return { x:G.px[rank] + G.L*Math.sin(th), fl:G.py + G.L*Math.cos(th) + 1, rot:-th*.35 };
+  }
+  if(w.act === 'seesaw'){
+    const G = GEO.seesaw, two = gp.seesaw.length >= 2, phi = two ? .24*Math.sin((now - gp.seesaw[0].t0)/1000*2.4) : 0;
+    const ex = G.half*Math.cos(phi), ey = G.half*Math.sin(phi);
+    return rank === 0 ? { x:G.cx - ex, fl:G.cy + ey - 1, rot:0 } : { x:G.cx + ex, fl:G.cy - ey - 1, rot:0 };
+  }
+  if(w.act === 'bar'){
+    const x = GEO.bar.xs[rank], lift = 9*(.5 - .5*Math.cos(ph*3.2)), fl = GEO.bar.y + h + 5 - lift;
+    return { x, fl, rot:0, after:g => { lineTo(g, x - 5, GEO.bar.y, x - 6, fl - h*.55, '#2a2a4e'); lineTo(g, x + 5, GEO.bar.y, x + 6, fl - h*.55, '#2a2a4e'); rect(x - 7, GEO.bar.y - 1, 3, 3, '#ffe0c0', g); rect(x + 4, GEO.bar.y - 1, 3, 3, '#ffe0c0', g); } };
+  }
+  if(w.act === 'monkey'){
+    const G = GEO.monkey, u = ((ph/9) + rank*.23) % 1, x = G.x0 + u*(G.x1 - G.x0), fl = G.y + h + 5 + 1.5*Math.sin(ph*6), sw = Math.sin(ph*3) > 0 ? 1 : -1;
+    return { x, fl, rot:0, after:g => { lineTo(g, x - 4, fl - h*.55, x - 4 + 4*sw, G.y, '#2a2a4e'); lineTo(g, x + 4, fl - h*.55, x + 4 + 4*sw, G.y, '#2a2a4e'); rect(x - 5 + 4*sw, G.y - 1, 3, 3, '#ffe0c0', g); rect(x + 3 + 4*sw, G.y - 1, 3, 3, '#ffe0c0', g); } };
+  }
+  const k = +w.act.slice(4), P = GEO.pool, yc = P.Y0 + k*P.LH + P.LH/2, u = (ph/12) % 1, tri = u < .5 ? u*2 : (1 - u)*2;
+  const x = P.X0 + 20 + tri*(P.X1 - P.X0 - 40), face = u < .5 ? 1 : -1;
+  return { x, fl:yc + 9 + Math.sin(ph*5), rot:0, scale:.55, face, after:g => {
+    g.fillStyle = 'rgba(111,192,240,.82)'; g.fillRect(Math.round(x - 24), Math.round(yc + 2), 48, 16);
+    for(let i = 0; i < 4; i++) rect(x - 18 + i*10 + 2*Math.sin(ph*4 + i), yc + 2, 6, 1, '#ffffff', g);
+    pattern(PAT.spark, x + 12*face, yc - 2 + Math.sin(ph*9)*1.5, '#ffffff', g);
+  } };
+}
+function drawEquip(g, t, gp, now){
+  if(place === 'plaza'){
+    const G = GEO.swing;
+    for(let i = 0; i < 2; i++){
+      const rid = gp.swing && gp.swing[i], th = rid ? .6*Math.sin((now - rid.t0)/1000*2.2 + i*1.7) : .06*Math.sin(t*1.4 + i);
+      const sx = G.px[i] + G.L*Math.sin(th), sy = G.py + G.L*Math.cos(th);
+      lineTo(g, G.px[i] - 5, G.py, sx - 6, sy, '#6b5a4a'); lineTo(g, G.px[i] + 5, G.py, sx + 6, sy, '#6b5a4a');
+      rect(sx - 8, sy, 16, 3, '#f2c14e', g); rect(sx - 8, sy + 3, 16, 1, '#c9971f', g);
+    }
+    const S2 = GEO.seesaw, riders = gp.seesaw || [];
+    const phi = riders.length >= 2 ? .24*Math.sin((now - riders[0].t0)/1000*2.4) : 0, ex = S2.half*Math.cos(phi), ey = S2.half*Math.sin(phi);
+    for(let k = 0; k < 3; k++) lineTo(g, S2.cx - ex, S2.cy + ey + k, S2.cx + ex, S2.cy - ey + k, k === 1 ? '#e5484d' : '#8f2f2d');
+    rect(S2.cx - 3, S2.cy - 2, 6, 6, '#6b5a4a', g);
+  } else if(place === 'pool'){
+    const P = GEO.pool;
+    for(let i = 0; i < 5; i++) for(let k = 0; k < 7; k++){
+      const x = P.X0 + ((k*47 + t*9 + i*13) % (P.X1 - P.X0 - 10)), y = P.Y0 + i*P.LH + 4 + (k%3)*6;
+      g.fillStyle = 'rgba(255,255,255,.45)'; g.fillRect(Math.round(x), Math.round(y), 6, 1);
+    }
+  }
 }
 function drawPlaza(t, dt){
+  const now = Date.now();
   pctx.imageSmoothingEnabled = false; pctx.drawImage(BG[place] || bg, 0, 0);
-  const items = plazaList.map(x => ({ x, p:plazaStep(x.id, dt, x.s.stage) })).sort((a, b) => a.p.fl - b.p.fl);
-  items.forEach(({ x, p }) => {
+  const gp = actGroups();
+  drawEquip(pctx, t, gp, now);
+  const items = plazaList.map(x => {
+    const r = plazaStep(x.id, dt, x.s.stage, gp), w = WH[x.id], h = BASE_H[x.s.stage] || 30;
+    let pose = null;
+    if(r.posed && w && w.act && gp[w.act]) pose = poseOf(x.id, w, gp, now, h*(w.act.indexOf('lane') === 0 ? .55 : depthScale(r.p.fl)));
+    if(pose){ r.p.x = pose.x; r.p.fl = pose.fl; r.p.face = pose.face || r.p.face; }
+    return { x, p:r.p, pose };
+  }).sort((a, b) => a.p.fl - b.p.fl);
+  items.forEach(({ x, p, pose }) => {
     const bb = bubbles[x.id], talking = bb && performance.now() < bb.until;
-    const s = x.s;
-    drawPet(t + hash01(x.id,7)*10, pctx, { x:Math.round(p.x), floor:Math.round(p.fl), scale:depthScale(p.fl), flip:p.face < 0, still:!p.moving && !talking, stage:s.stage, species:s.species, mood:talking ? 'happy' : moodOf(s), type:s.stage === 'adult' ? s.type : null, noZ:true, eggT:s.eggT });
+    const s = x.s, sc = pose && pose.scale ? pose.scale : depthScale(p.fl);
+    drawPet(t + hash01(x.id,7)*10, pctx, { x:Math.round(p.x), floor:Math.round(p.fl), scale:sc, rot:pose ? pose.rot : 0, flip:p.face < 0, still:!pose && !p.moving && !talking, stage:s.stage, species:s.species, mood:(pose || talking) ? 'happy' : moodOf(s), type:s.stage === 'adult' ? s.type : null, noZ:true, eggT:s.eggT });
+    if(pose && pose.after) pose.after(pctx);
   });
   const box = $('#labels');
-  items.forEach(({ x, p }) => {
+  items.forEach(({ x, p, pose }) => {
     const tg = box.querySelector('.tag[data-id="' + CSS.escape(x.id) + '"]');
     const bu = box.querySelector('.bub[data-id="' + CSS.escape(x.id) + '"]');
     if(tg){ tg.style.left = (p.x/PW*100) + '%'; tg.style.top = ((p.fl + 5)/PH*100) + '%'; }
     const bb = bubbles[x.id];
     if(bu){
-      if(bb && performance.now() < bb.until){ bu.hidden = false; bu.textContent = bb.text; bu.style.left = (p.x/PW*100) + '%'; bu.style.top = ((p.fl - (SIZE_H[x.s.stage] || 40)*depthScale(p.fl))/PH*100) + '%'; }
+      if(bb && performance.now() < bb.until){ bu.hidden = false; bu.textContent = bb.text; bu.style.left = (p.x/PW*100) + '%'; bu.style.top = ((p.fl - (SIZE_H[x.s.stage] || 40)*(pose && pose.scale ? pose.scale : depthScale(p.fl)))/PH*100) + '%'; }
       else bu.hidden = true;
     }
   });
@@ -1432,7 +1633,7 @@ function showEmote(petId, kind){
   const e = EMOTE[kind]; if(!e) return;
   const x = plazaList.find(p => p.id === petId); if(!x) return;
   bubbles[petId] = { text:e.text, until:performance.now() + 3200 };
-  const p = posMap[petId] || { x:PW/2, fl:150 };
+  const p = posMap[petId] || { x:PW/2, fl:180 };
   for(let i = 0; i < 5; i++) pparts.push({ x:p.x + (Math.random()-.5)*30, y:p.fl - 30 + (Math.random()-.5)*10, vy:-(12 + Math.random()*14), life:1.2 + Math.random()*.5, kind:e.kind });
   plazaMsg = jp(x.s.name,'이','가') + ' ' + e.msg + '.'; plazaUntil = performance.now() + 4000;
   renderSay();
@@ -1757,11 +1958,14 @@ $('#emotes').addEventListener('click', e => {
 $('#findBtn').addEventListener('click', findPet);
 $('#places').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if(b) joinPlace(b.dataset.p); });
 $('#leaveBtn').addEventListener('click', leavePlace);
+$('#spots').addEventListener('click', e => { const b = e.target.closest('[data-spot]'); if(b && !b.disabled) toggleAct(b.dataset.spot); });
 pz.addEventListener('pointerdown', e => {                         // 바닥을 누르면 내 친구가 그쪽으로 걸어가요
   if(!place || !ME || ME.preview) return;
   const r = pz.getBoundingClientRect();
   const x = (e.clientX - r.left)*PW/r.width, y = (e.clientY - r.top)*PH/r.height;
-  myTarget = { tx:Math.max(20, Math.min(PW - 20, x)), tf:Math.max(124, Math.min(162, y)) };
+  if(myAct) stopAct();
+  const fr = FLR[place] || FLR.plaza;
+  myTarget = { tx:Math.max(20, Math.min(PW - 20, x)), tf:Math.max(fr[0], Math.min(fr[1], y)) };
   setPresence({ tx:myTarget.tx, tf:myTarget.tf });
 });
 function setTab(t){
@@ -1771,16 +1975,17 @@ function setTab(t){
   $('#pz').hidden = !inP; $('#labels').hidden = !inP;
   $('#roomUI').hidden = t !== 'room'; $('#plazaUI').hidden = t !== 'plaza';
   $('#lobby').hidden = !(t === 'plaza' && !place); $('#inPlace').hidden = !inP;
+  document.body.classList.toggle('inPlay', inP);
   document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === t));
   if(t === 'plaza'){ buildPlaza(); renderPlaces(); }
   render();
 }
 document.addEventListener('visibilitychange', () => {
   if(!ME || ME.preview) return;
-  if(document.hidden){ save(); pushDb(); if(room && place) room.presence({ at:null }).catch(() => {}); }
+  if(document.hidden){ save(); pushDb(); if(room && place) room.presence({ at:null, act:null, t0:null }).catch(() => {}); }
   else {
     tickAll((Date.now() - lastTick)/1000); lastTick = Date.now(); render(); renderStrip();
-    if(room && place) room.presence({ pet:myId, at:place, tx:myTarget ? myTarget.tx : null, tf:myTarget ? myTarget.tf : null }).catch(() => {});
+    if(room && place) room.presence({ pet:myId, at:place, tx:myTarget ? myTarget.tx : null, tf:myTarget ? myTarget.tf : null, act:myAct ? myAct.act : null, t0:myAct ? myAct.t0 : null }).catch(() => {});
   }
 });
 addEventListener('pagehide', save);
@@ -2023,7 +2228,7 @@ function wireRoom(){
         const pr = p.presence || {}, v = pr.pet;
         if(typeof v !== 'string') return;
         s.add(v);
-        if(typeof pr.at === 'string' && PLACES.some(x => x.k === pr.at)) w[v] = { at:pr.at, tx:Number.isFinite(pr.tx) ? pr.tx : 0, tf:Number.isFinite(pr.tf) ? pr.tf : 0 };
+        if(typeof pr.at === 'string' && PLACES.some(x => x.k === pr.at)) w[v] = { at:pr.at, tx:Number.isFinite(pr.tx) ? pr.tx : 0, tf:Number.isFinite(pr.tf) ? pr.tf : 0, act:(typeof pr.act === 'string' && ACT_OK.test(pr.act)) ? pr.act : null, t0:Number.isFinite(pr.t0) ? pr.t0 : 0 };
       });
       online = s; whereRemote = w; renderStrip();
       if(tab === 'plaza') renderPlaces();
