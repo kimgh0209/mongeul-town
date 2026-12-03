@@ -452,6 +452,20 @@ function runAway(s){
   if(s === ME && place){ place = null; myTarget = null; myAct = null; setPresence({ at:null, tx:null, tf:null, act:null, t0:null }); }
   say(jp(s.name,'이','가') + ' 쪽지를 남기고 집을 나갔어요…', 6);
 }
+const ILLS = {
+  flu:   { ko:'독감',     say:'독감에 걸렸어요! 열이 나고 으슬으슬해요.' },
+  covid: { ko:'코로나',   say:'코로나에 걸렸어요! 기침이 나고 목이 아파요.' },
+  cold:  { ko:'감기',     say:'감기에 걸렸어요! 콧물이 나요.' },
+  belly: { ko:'장염',     say:'장염에 걸렸어요! 손톱을 물어뜯거나 씻지 않으면 세균이 들어가요.' },
+  hfm:   { ko:'수족구병', say:'수족구병에 걸렸어요! 손톱을 물어뜯거나 손을 안 씻으면 걸리기 쉬워요.' }
+};
+function pickIll(s){
+  const r = Math.random();
+  if(s.clean < 45 || s.poops.length >= 2) return r < .5 ? 'belly' : 'hfm';
+  if(s.energy < 12) return r < .5 ? 'flu' : 'cold';
+  return ['cold', 'flu', 'covid'][Math.floor(r*3)];
+}
+const illKo = s => (s && s.sick && s.ill && ILLS[s.ill]) ? ILLS[s.ill].ko : null;
 function step(dt, away){
   const s = S;
   if(s.stage === 'egg'){
@@ -510,11 +524,11 @@ function step(dt, away){
     s.health = clamp(s.health + dt*0.00167, 5, 100);
   } else if(sl){                                        // 약이 없어도 푹 자면 천천히 나아요
     s.health = clamp(s.health + dt*0.0056, 5, 100);
-    if(s.health >= 70){ s.sick = false; s.sleeping = false; say('푹 자고 나니 몸이 가벼워요!', 5); }
+    if(s.health >= 70){ s.sick = false; s.ill = null; s.sleeping = false; say('푹 자고 나니 몸이 가벼워요!', 5); }
   }
   if(s.health < 40 && !s.sick){
-    s.sick = true; if(!away) s.mistakes++;
-    say('몸이 안 좋아 보여요. 약이 필요해요!', 5);
+    s.sick = true; s.ill = pickIll(s); if(!away) s.mistakes++;
+    say(ILLS[s.ill].say + ' 전염병이라 나을 때까지 다른 친구와 놀 수 없어요. 약이 필요해요!', 7);
   }
   checkStage();
 }
@@ -548,7 +562,7 @@ function autoMsg(){
   if(S.stage === 'egg') return S.preview ? '새 친구를 기다리고 있어요.' : S.eggT > EGG_SEC*.9 ? '알에 금이 갔어요! 곧 나올 것 같아요.' : '알이 따뜻해요. 살짝 눌러 보세요.';
   if(S.gone) return jp(S.name,'이','가') + ' 쪽지를 남기고 집을 나갔어요. 찾으러 가 주세요.';
   if(S.sleeping) return '쿨쿨… 자고 있어요.';
-  if(S.sick) return (S.stage !== 'baby' && S.coins < COST.med) ? '몸이 안 좋아요. 약값이 모자라면 재워 주세요.' : '몸이 안 좋아요. 약을 주세요.';
+  if(S.sick) return (illKo(S) ? illKo(S) + '에 걸렸어요. ' : '') + ((S.stage !== 'baby' && S.coins < COST.med) ? '몸이 안 좋아요. 약값이 모자라면 재워 주세요.' : '몸이 안 좋아요. 약을 주세요.');
   if(S.tantrum > 0) return '떼를 써요! 타일러 주세요.';
   if(S.poops.length) return '응가했어요! 치워 주세요.';
   if(S.full < 25) return '배고파요…';
@@ -626,7 +640,7 @@ function act(k){
   else if(k === 'med'){
     if(!S.sick) say('아프지 않아요.');
     else if(S.stage !== 'baby' && S.coins < COST.med) say('약값이 모자라요. 재우기를 누르면 자면서 천천히 나아요.');
-    else if(pay(COST.med)){ S.sick = false; S.health = Math.max(S.health, 60); S.joy = clamp(S.joy - 8); startActivity('med', '쓴 약이지만 다 나았어요!', 2.6); }
+    else if(pay(COST.med)){ S.sick = false; S.ill = null; S.health = Math.max(S.health, 60); S.joy = clamp(S.joy - 8); startActivity('med', '쓴 약이지만 다 나았어요!', 2.6); }
   }
   else if(asleep) say('쿨쿨 자는 중이에요. 먼저 깨워 주세요.');
   else if(k === 'bath'){                                // 몸을 씻겨요
@@ -950,7 +964,7 @@ function statusOf(s){
   if(s.stage === 'egg') return ['알 품는 중', false];
   if(s.gone) return ['가출했어요', true];
   if(s.sleeping) return ['자는 중', false];
-  if(s.sick) return ['아파요', true];
+  if(s.sick) return [illKo(s) || '아파요', true];
   if(s.tantrum > 0) return ['떼쓰는 중', true];
   if(s.poops.length) return ['응가했어요', true];
   if(s.full < 25) return ['배고파요', true];
@@ -1292,8 +1306,8 @@ const EMOTE = {
 };
 const PLACES = [
   { k:'plaza',  ko:'운동장', desc:'그네, 시소, 철봉, 구름사다리가 있어요' },
-  { k:'garden', ko:'정원',   desc:'꽃밭과 연못이 있어요' },
-  { k:'pool',   ko:'수영장', desc:'레인이 5개예요. 같이 수영해요' }
+  { k:'garden', ko:'정원',   desc:'자전거, 킥보드, 공룡 미끄럼틀이 있어요' },
+  { k:'pool',   ko:'수영장', desc:'레인 5개와 다이빙대가 있어요' }
 ];
 // 놀이기구 자리: 모두의 화면에서 같은 곳에 보이도록 고정된 값이에요
 const GEO = {
@@ -1301,14 +1315,54 @@ const GEO = {
   seesaw:{ cx:172, cy:142, half:38 },
   bar:{ y:108, xs:[243, 265] },
   monkey:{ x0:290, x1:346, y:104 },
-  pool:{ X0:24, X1:336, Y0:84, LH:24 }
+  pool:{ X0:24, X1:336, Y0:84, LH:24 },
+  bike:{ cx:190, cy:196, rx:150, ry:12 },
+  slide:{ lx:32 },
+  dive:{ tx:320, bx:292, by:190 }
 };
-const CAP = { swing:2, seesaw:2, bar:2, monkey:4, lane0:1, lane1:1, lane2:1, lane3:1, lane4:1 };
+// 공룡 미끄럼틀이 지나가는 길 (목 위에서 꼬리 끝까지, 꼬리 쪽에서는 빙글빙글 돌아요)
+const SLP = [[52,66],[64,76],[78,86],[96,91],[116,93],[134,98],[150,105],[162,114],[150,122],[134,128],[148,136],[162,142],[174,150]];
+const SLC = (() => { const c = [0]; for(let i = 1; i < SLP.length; i++) c.push(c[i - 1] + Math.hypot(SLP[i][0] - SLP[i - 1][0], SLP[i][1] - SLP[i - 1][1])); return c; })();
+function slideAt(u){
+  const L = SLC[SLC.length - 1]*Math.max(0, Math.min(1, u)); let i = 1;
+  while(i < SLC.length - 1 && SLC[i] < L) i++;
+  const f = (L - SLC[i - 1])/((SLC[i] - SLC[i - 1]) || 1), a = SLP[i - 1], b = SLP[i];
+  return { x:a[0] + (b[0] - a[0])*f, y:a[1] + (b[1] - a[1])*f, ang:Math.atan2(b[1] - a[1], b[0] - a[0]) };
+}
+function thick(g, x0, y0, x1, y1, w0, w1, c){
+  const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1); g.fillStyle = c;
+  for(let i = 0; i <= n; i++){ const f = i/n, w = w0 + (w1 - w0)*f; g.fillRect(Math.round(x0 + (x1 - x0)*f - w/2), Math.round(y0 + (y1 - y0)*f - w/2), Math.max(1, Math.round(w)), Math.max(1, Math.round(w))); }
+}
+function ring(g, cx, cy, r, c){ g.fillStyle = c; for(let a = 0; a < 6.3; a += .3) g.fillRect(Math.round(cx + Math.cos(a)*r), Math.round(cy + Math.sin(a)*r), 1, 1); }
+function paintDino(g){
+  const body = '#7fcf8a', dark = '#5fb36a', spot = '#9be0a3';
+  thick(g, 134, 112, 176, 152, 16, 2, body);                              // 꼬리
+  [[66,150],[82,152]].forEach(([x, y]) => { g.fillStyle = dark; g.fillRect(x, 118, 10, y - 118); g.fillStyle = '#4a9a58'; g.fillRect(x - 1, y - 3, 12, 4); });
+  ell(100, 114, 40, 20, body, g); ell(100, 120, 36, 10, spot, g);          // 몸통
+  [[112,152],[126,150]].forEach(([x, y]) => { g.fillStyle = body; g.fillRect(x, 118, 10, y - 118); g.fillStyle = '#4a9a58'; g.fillRect(x - 1, y - 3, 12, 4); });
+  thick(g, 70, 104, 46, 68, 14, 11, body);                                // 목
+  ell(40, 62, 10, 7, body, g); ell(34, 64, 6, 5, spot, g);                 // 머리
+  g.fillStyle = '#2a2a4e'; g.fillRect(41, 59, 2, 2); g.fillStyle = '#e5484d'; g.fillRect(32, 66, 4, 1);
+  [[88,104],[104,100],[118,108],[96,112]].forEach(([x, y]) => ell(x, y, 4, 3, dark, g));
+  // 미끄럼틀 관
+  for(let i = 0; i < 160; i++){
+    const p = slideAt(i/159); g.fillStyle = '#ffffff'; g.fillRect(Math.round(p.x) - 4, Math.round(p.y) - 1, 8, 6);
+  }
+  for(let i = 0; i < 160; i++){
+    const p = slideAt(i/159); g.fillStyle = (Math.floor(i/10) % 2) ? '#4f8cf0' : '#ffd23f'; g.fillRect(Math.round(p.x) - 3, Math.round(p.y), 6, 3);
+  }
+  g.fillStyle = '#f2c14e'; g.fillRect(24, 64, 30, 3);                      // 위쪽 발판
+  g.fillStyle = '#8a5a35'; g.fillRect(26, 66, 3, 88); g.fillRect(36, 66, 3, 88);   // 사다리
+  for(let y = 72; y < 152; y += 8) g.fillRect(27, y, 11, 2);
+  g.fillStyle = '#e5484d'; g.fillRect(170, 150, 10, 3);                    // 도착 매트
+}
+const CAP = { swing:2, seesaw:2, bar:2, monkey:4, bike:2, kick:2, slide:3, dive:2, lane0:1, lane1:1, lane2:1, lane3:1, lane4:1 };
 const SPOTS = {
   plaza:[['swing','그네'], ['seesaw','시소'], ['bar','철봉'], ['monkey','구름사다리']],
-  pool:[['lane0','1레인'], ['lane1','2레인'], ['lane2','3레인'], ['lane3','4레인'], ['lane4','5레인']]
+  garden:[['bike','자전거'], ['kick','킥보드'], ['slide','공룡 미끄럼틀']],
+  pool:[['lane0','1레인'], ['lane1','2레인'], ['lane2','3레인'], ['lane3','4레인'], ['lane4','5레인'], ['dive','다이빙대']]
 };
-const ACT_OK = /^(swing|seesaw|bar|monkey|lane[0-4])$/;
+const ACT_OK = /^(swing|seesaw|bar|monkey|bike|kick|slide|dive|lane[0-4])$/;
 
 function lineTo(g, x0, y0, x1, y1, c){
   g.fillStyle = c; const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
@@ -1368,7 +1422,7 @@ const bgG = document.createElement('canvas'); bgG.width = PW; bgG.height = PH;
   g.fillStyle = '#8a5a35'; g.fillRect(268, 54, 6, 28); ell(271, 46, 20, 16, '#4fa05a', g); ell(264, 52, 12, 9, '#5fb36a', g);
   g.fillStyle = '#8a5a35'; g.fillRect(96, 100, 28, 3); g.fillRect(96, 104, 28, 3); g.fillRect(98, 107, 2, 5); g.fillRect(120, 107, 2, 5);
   [[60,126,'#ffd23f'],[190,98,'#ff9db0']].forEach(([x,y,c]) => { g.fillStyle = c; g.fillRect(x, y, 3, 3); g.fillRect(x + 4, y, 3, 3); g.fillStyle = '#2a2a4e'; g.fillRect(x + 3, y, 1, 3); });
-  const gg = bgG.getContext('2d'); gg.imageSmoothingEnabled = false; gg.drawImage(src, 0, 0, PW, PH);
+  const gg = bgG.getContext('2d'); gg.imageSmoothingEnabled = false; gg.drawImage(src, 0, 0, PW, PH); paintDino(gg);
 })();
 
 /* 수영장 배경: 레인 5개 */
@@ -1390,7 +1444,11 @@ const bgP = document.createElement('canvas'); bgP.width = PW; bgP.height = PH;
   const D = { '1':['00100','01100','00100','00100','01110'], '2':['01110','10001','00110','01000','11111'], '3':['11110','00001','01110','00001','11110'], '4':['10010','10010','11111','00010','00010'], '5':['11111','10000','11110','00001','11110'] };
   for(let i = 0; i < 5; i++){ const yc = P.Y0 + i*P.LH + P.LH/2; g.fillStyle = '#ffffff'; g.fillRect(3, yc - 8, 16, 16); g.fillStyle = '#e5484d'; g.fillRect(3, yc - 8, 16, 2); pattern(D[String(i + 1)], 8, yc - 3, '#2a2a4e', g); }
   g.fillStyle = '#cfd6e6'; g.fillRect(P.X1 + 4, P.Y0 + 2, 2, 20); g.fillRect(P.X1 + 10, P.Y0 + 2, 2, 20); g.fillRect(P.X1 + 4, P.Y0 + 6, 8, 2); g.fillRect(P.X1 + 4, P.Y0 + 14, 8, 2);
-  ell(300, 206, 20, 5, '#e5484d', g); g.fillStyle = '#8a5a35'; g.fillRect(299, 196, 2, 12);
+  const Dv = GEO.dive;                                                    // 다이빙대
+  g.fillStyle = '#cfd6e6'; g.fillRect(Dv.tx - 6, Dv.by, 2, 26); g.fillRect(Dv.tx + 4, Dv.by, 2, 26);
+  for(let y = Dv.by + 6; y < Dv.by + 24; y += 6) g.fillRect(Dv.tx - 6, y, 12, 1);
+  g.fillStyle = '#e5484d'; g.fillRect(Dv.tx - 10, Dv.by - 1, 18, 3);
+  g.fillStyle = '#f2c14e'; g.fillRect(Dv.bx - 6, Dv.by, Dv.tx - Dv.bx - 4, 3); g.fillStyle = '#c9971f'; g.fillRect(Dv.bx - 6, Dv.by + 3, Dv.tx - Dv.bx - 4, 1);
 })();
 const BG = { plaza:bg, garden:bgG, pool:bgP };
 
@@ -1430,6 +1488,10 @@ function slotStart(act, rank){
   if(act === 'seesaw') return { x:rank === 0 ? GEO.seesaw.cx - GEO.seesaw.half : GEO.seesaw.cx + GEO.seesaw.half, fl:164 };
   if(act === 'bar') return { x:GEO.bar.xs[rank], fl:158 };
   if(act === 'monkey') return { x:GEO.monkey.x0 - 8, fl:158 + rank*5 };
+  if(act === 'bike') return { x:GEO.bike.cx + GEO.bike.rx*(rank ? -1 : 1), fl:GEO.bike.cy };
+  if(act === 'kick') return { x:34, fl:172 + rank*7 };
+  if(act === 'slide') return { x:GEO.slide.lx, fl:152 };
+  if(act === 'dive') return { x:GEO.dive.tx, fl:214 };
   if(act.indexOf('lane') === 0) return { x:GEO.pool.X0 + 22, fl:218 };
   return null;
 }
@@ -1449,6 +1511,7 @@ function renderSpots(){
 const todayKey = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
 function startAct(k){
   if(!place || !ME || ME.preview || !CAP[k]) return;
+  if(ME.energy < 15){ plazaMsg = '너무 졸려서 더 놀 수 없어요. 집에 가서 재워 주세요.'; plazaUntil = performance.now() + 3500; renderSay(); return; }
   const gp = actGroups();
   if((gp[k] || []).filter(x => x.id !== myKey()).length >= CAP[k]){ plazaMsg = '지금은 자리가 없어요.'; plazaUntil = performance.now() + 2500; renderSay(); renderSpots(); return; }
   if(myAct) stopAct(false);
@@ -1465,7 +1528,7 @@ function stopAct(update = true){
   setPresence({ act:null, t0:null });
   if(ME && !ME.preview && secs > 5){
     ME.joy = clamp(ME.joy + Math.min(15, secs/5)); ME.energy = clamp(ME.energy - Math.min(20, secs/6)); ME.full = clamp(ME.full - Math.min(10, secs/12));
-    const fit = k === 'bar' || k === 'monkey' || k.indexOf('lane') === 0;
+    const fit = !(k === 'swing' || k === 'seesaw' || k === 'slide');
     if(ME.fitDate !== todayKey()){ ME.fitDate = todayKey(); ME.fitN = 0; }
     if(fit && secs >= 20 && ME.fitN < 3){ ME.fitN++; ME.str++; plazaMsg = '운동했어요! 체력 +1 (오늘 ' + ME.fitN + '/3)'; plazaUntil = performance.now() + 4000; }
     save();
@@ -1480,18 +1543,32 @@ function actMsg(){
   if(k === 'swing') return '그네를 타고 있어요. 높이높이~';
   if(k === 'bar') return '철봉에 매달려 턱걸이 중!';
   if(k === 'monkey') return '구름사다리를 건너는 중!';
+  if(k === 'bike') return '자전거를 타고 씽씽 달려요!';
+  if(k === 'kick') return '킥보드를 타고 쌩쌩!';
+  if(k === 'slide') return '공룡 미끄럼틀을 타고 빙글빙글 내려와요!';
+  if(k === 'dive') return '다이빙대에서 풍덩!';
   return (+k.slice(4) + 1) + '레인에서 수영하는 중!';
 }
 
 function joinPlace(k){
   if(!ME || ME.preview) return;
   if(ME.stage === 'egg'){ plazaMsg = '아직 알이라서 놀러 갈 수 없어요.'; plazaUntil = performance.now() + 3000; renderSay(); return; }
+  if(ME.sleeping){ plazaMsg = '지금은 자고 있어요. 깨운 뒤에 놀러 가요.'; plazaUntil = performance.now() + 3500; renderSay(); return; }
+  if(ME.sick){ plazaMsg = (illKo(ME) ? illKo(ME) + '에 걸려서' : '아파서') + ' 놀러 갈 수 없어요. 전염병은 다른 친구에게 옮을 수 있어요. 약을 먹고 쉬어요.'; plazaUntil = performance.now() + 5000; renderSay(); return; }
   place = k; myAct = null;
   const fr = FLR[k];
   myTarget = { tx:60 + Math.random()*(PW - 120), tf:fr[0] + Math.random()*(fr[1] - fr[0]) };
   posMap[myKey()] = { x:PW/2, fl:fr[1] - 4, face:1, moving:false, posedKey:'' };
   setPresence({ pet:myId, at:k, tx:myTarget.tx, tf:myTarget.tf, act:null, t0:null });
   setTab('plaza');
+}
+// 자거나 아프거나 지치면 놀이터에서 자동으로 집에 와요 (보고 있는 화면은 그대로 둬요)
+function forceLeave(msg){
+  stopAct(false);
+  place = null; myTarget = null;
+  setPresence({ at:null, tx:null, tf:null, act:null, t0:null });
+  plazaMsg = msg; plazaUntil = performance.now() + 6000;
+  setTab(tab); say(msg, 6);
 }
 function leavePlace(){
   stopAct(false);
@@ -1569,6 +1646,38 @@ function poseOf(id, w, gp, now, h){
   if(w.act === 'monkey'){
     const G = GEO.monkey, u = ((ph/9) + rank*.23) % 1, x = G.x0 + u*(G.x1 - G.x0), fl = G.y + h + 5 + 1.5*Math.sin(ph*6), sw = Math.sin(ph*3) > 0 ? 1 : -1;
     return { x, fl, rot:0, after:g => { lineTo(g, x - 4, fl - h*.55, x - 4 + 4*sw, G.y, '#2a2a4e'); lineTo(g, x + 4, fl - h*.55, x + 4 + 4*sw, G.y, '#2a2a4e'); rect(x - 5 + 4*sw, G.y - 1, 3, 3, '#ffe0c0', g); rect(x + 3 + 4*sw, G.y - 1, 3, 3, '#ffe0c0', g); } };
+  }
+  if(w.act === 'bike'){
+    const G = GEO.bike, sg = rank ? -1 : 1, a = ph*.5*sg + rank*Math.PI, x = G.cx + G.rx*Math.cos(a), y = G.cy + G.ry*Math.sin(a), face = (-Math.sin(a)*sg) >= 0 ? 1 : -1;
+    return { x, fl:y - 5, rot:0, scale:.62, face, after:g => {
+      [-7, 7].forEach(o => { ring(g, x + o, y - 3, 5, '#2a2a4e'); const q = ph*8; lineTo(g, x + o, y - 3, x + o + Math.cos(q)*4, y - 3 + Math.sin(q)*4, '#8a8aa8'); });
+      lineTo(g, x - 7, y - 3, x, y - 9, '#e5484d'); lineTo(g, x, y - 9, x + 7, y - 3, '#e5484d'); rect(x + 5*face, y - 13, 4, 1, '#2a2a4e', g);
+    } };
+  }
+  if(w.act === 'kick'){
+    const u = (ph/11) % 1, tri = u < .5 ? u*2 : (1 - u)*2, x = 34 + tri*(PW - 68), face = u < .5 ? 1 : -1, fl = 172 + rank*7;
+    return { x, fl:fl - 3, rot:0, scale:.62, face, after:g => {
+      rect(x - 9, fl - 3, 18, 3, '#e5484d', g); rect(x - 8, fl, 3, 2, '#2a2a4e', g); rect(x + 5, fl, 3, 2, '#2a2a4e', g);
+      lineTo(g, x + 8*face, fl - 3, x + 7*face, fl - 24, '#8a8aa8'); rect(x + 5*face, fl - 26, 5, 2, '#2a2a4e', g);
+    } };
+  }
+  if(w.act === 'slide'){
+    const G = GEO.slide, T = 9, t = (ph + rank*3) % T, sp = .6;
+    if(t < 2) return { x:G.lx, fl:152 - (t/2)*84, rot:0, scale:sp, face:1 };
+    if(t < 2.5){ const u = (t - 2)/.5; return { x:G.lx + (SLP[0][0] - G.lx)*u, fl:68 + 2*u, rot:0, scale:sp, face:1 }; }
+    if(t < 6.5){ const u = (t - 2.5)/4, p = slideAt(u*.5 + u*u*.5); return { x:p.x, fl:p.y + 3, rot:p.ang*.4, scale:sp, face:Math.cos(p.ang) >= 0 ? 1 : -1 }; }
+    if(t < 7) return { x:SLP[SLP.length - 1][0], fl:152, rot:0, scale:sp, face:1, after:g => { pattern(PAT.star, SLP[SLP.length - 1][0] - 2, 128, '#ffd23f', g); } };
+    const u = (t - 7)/2; return { x:SLP[SLP.length - 1][0] - (SLP[SLP.length - 1][0] - G.lx)*u, fl:152, rot:0, scale:sp, face:-1 };
+  }
+  if(w.act === 'dive'){
+    const G = GEO.dive, T = 8, t = (ph + rank*4) % T, sp = .6, WX = 262, WY = 192;
+    const wet = (x, y) => g => { g.fillStyle = 'rgba(111,192,240,.82)'; g.fillRect(Math.round(x - 14), Math.round(y - 5), 28, 12); for(let i = 0; i < 3; i++) rect(x - 10 + i*8 + 2*Math.sin(ph*4 + i), y - 5, 5, 1, '#ffffff', g); };
+    if(t < 1.4) return { x:G.tx, fl:214 - (t/1.4)*(214 - G.by), rot:0, scale:sp, face:-1 };
+    if(t < 2.6){ const u = (t - 1.4)/1.2; return { x:G.tx + (G.bx - G.tx)*u, fl:G.by, rot:0, scale:sp, face:-1 }; }
+    if(t < 3.1) return { x:G.bx, fl:G.by + 1.5, rot:-.12, scale:sp, face:-1 };
+    if(t < 4.3){ const u = (t - 3.1)/1.2; return { x:G.bx + (WX - G.bx)*u, fl:G.by + (WY - G.by)*u - 36*Math.sin(Math.PI*u), rot:-6.28*u, scale:sp, face:-1 }; }
+    if(t < 6.3){ const u = (t - 4.3)/2, x = WX + (310 - WX)*u, y = WY + 4 + Math.sin(ph*5); return { x, fl:y, rot:0, scale:.55, face:1, after:g => { wet(x, y)(g); if(u < .3) for(let i = 0; i < 8; i++){ const an = i/8*6.28, r = 6 + u*60; pattern(PAT.spark, WX + Math.cos(an)*r - 2, WY - 4 + Math.sin(an)*r*.5 - 2, '#ffffff', g); } } }; }
+    const u = (t - 6.3)/1.7; return { x:310 + (G.tx - 310)*u, fl:196 + 18*u, rot:0, scale:sp, face:1 };
   }
   const k = +w.act.slice(4), P = GEO.pool, yc = P.Y0 + k*P.LH + P.LH/2, u = (ph/12) % 1, tri = u < .5 ? u*2 : (1 - u)*2;
   const x = P.X0 + 20 + tri*(P.X1 - P.X0 - 40), face = u < .5 ? 1 : -1;
@@ -1857,6 +1966,12 @@ function drawActivity(t){
 let prevFrame = 0;
 function frame(now){
   const t = (now - t0)/1000, dt = Math.min(.1, (now - (prevFrame || now))/1000); prevFrame = now;
+  if(place && ME && !ME.preview){
+    if(ME.gone) forceLeave('집을 나가서 놀이터에서도 없어졌어요.');
+    else if(ME.sleeping) forceLeave(jp(ME.name,'이','가') + ' 졸려서 집으로 돌아와 잠들었어요.');
+    else if(ME.sick) forceLeave((illKo(ME) ? illKo(ME) + '에 걸려서 ' : '아파서 ') + '집으로 돌아왔어요. 전염병은 옮을 수 있어서 쉬어야 해요.');
+    else if(myAct && ME.energy - Math.min(20, (Date.now() - myAct.t0)/6000) < 8){ stopAct(); plazaMsg = '너무 지쳤어요. 이제 쉬어야 해요.'; plazaUntil = performance.now() + 4000; renderSay(); }
+  }
   if(tab === 'plaza'){
     if(place){
       drawPlaza(t, dt);
