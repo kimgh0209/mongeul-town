@@ -418,7 +418,7 @@ function careerOf(s){
     craftsman: s.skill*2.6 + s.int*1,
     courier: s.str*2 + s.brave + j('delivery')*3,
     gardener: s.str + s.skill*1.5 + j('weed')*3,
-    elder: s.disc*3 + lowest*2 + Math.min(ns, nw, np)*3,
+    elder: (s.disc >= 8 && lowest >= 8) ? s.disc*3 + lowest*2 + Math.min(ns, nw, np)*3 : 0,           // 능력치가 골고루 높을 때만
     nurse: ((sj('sci') >= 4 || (s.nHosp || 0) >= 1) && s.disc >= 5 && s.cha >= 4) ? s.disc*2 + s.cha*1.5 + sj('sci')*1.5 + (s.nHosp || 0)*3 : 0,
     pharmacist: (sj('sci') >= 6 && s.skill >= 5) ? sj('sci')*2 + s.skill*1.5 + s.int*1.5 + s.disc : 0,
     vet: (sj('sci') >= 6 && s.cha >= 5) ? sj('sci')*2 + s.cha*2 + s.disc + j('weed') : 0,
