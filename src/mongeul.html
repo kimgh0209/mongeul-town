@@ -67,6 +67,7 @@ h1{font-family:var(--font-display); font-weight:400; font-size:1.55rem; margin:0
 .labels[hidden]{display:none}
 .sceneTag{position:absolute; left:8px; top:8px; background:rgba(20,20,50,.72); color:#fff; font:700 .74rem/1.4 var(--font-body); padding:2px 11px; border-radius:99px; pointer-events:none}
 .sceneTag[hidden]{display:none}
+.sceneTag.warn{background:rgba(200,50,50,.85)}
 .tag{position:absolute; transform:translate(-50%,0); pointer-events:auto; background:rgba(255,255,255,.92); color:#23244a; border:0; border-radius:8px; padding:1px 7px; font:700 .68rem/1.35 var(--font-body); white-space:nowrap; cursor:pointer}
 .tag.me{background:#ffe08a}
 .tag.on::before{content:""; display:inline-block; width:6px; height:6px; border-radius:50%; background:#2fb56a; margin-right:4px; vertical-align:middle}
@@ -2330,7 +2331,7 @@ function render(){
   const day = Math.floor(S.age/DAY) + 1;
   $('#title').textContent = S.preview ? '몽글 마을' : S.name;
   const other = S !== ME, who = other ? nm(viewId) + '의 ' : '';
-  $('#sub').textContent = S.preview ? '새 친구 만나기' : who + SPECIES[S.species].ko + ' · ' + (S.stage === 'egg' ? '알 품는 중' : STAGE_KO[S.stage] + ' · ' + day + '일째' + (S.stage !== 'adult' ? ' · 어른까지 ' + fmtDur(STAGE_AT.adult - S.age) : '') + (bodyCat(S.fat) !== 1 ? ' · ' + BODY_KO[bodyCat(S.fat)] : ''));
+  $('#sub').textContent = S.preview ? '새 친구 만나기' : who + SPECIES[S.species].ko + ' · ' + (S.stage === 'egg' ? '알 품는 중' : STAGE_KO[S.stage] + ' · ' + day + '일째' + (S.stage !== 'adult' ? ' · 어른까지 ' + fmtDur(STAGE_AT.adult - S.age) : '') + (S.stage !== 'egg' ? ' · ' + (bodyCat(S.fat) !== 1 ? BODY_KO[bodyCat(S.fat)] + ' ' : '') + kgOf(S) + 'kg' : ''));
   const chip = $('#typeChip');
   if(S.type && CAREERS[S.type] && S.stage === 'adult'){ chip.hidden = false; chip.textContent = CAREERS[S.type].ko; } else chip.hidden = true;
   const coin = $('#coin');
@@ -2351,8 +2352,12 @@ function render(){
   });
   $('#a-sleep span').textContent = sl ? '깨우기' : '재우기';
   { const tg = $('#sceneTag'), z = (!S.preview && S.stage !== 'egg') ? frozenFor(S, Date.now()) : null;
-    const t = S.hosp ? '🏥 입원 중' : z === 'night' ? '🌙 강제취침 · 아침 7시 반에 일어나요' : z === 'school' ? '🏫 학교에 갔어요 · 오후 4시에 돌아와요' : '';
-    tg.hidden = !t || tab !== 'room'; tg.textContent = t; }
+    let t = S.hosp ? '🏥 입원 중' : z === 'night' ? '🌙 강제취침 · 아침 7시 반에 일어나요' : z === 'school' ? '🏫 학교에 갔어요 · 오후 4시에 돌아와요' : '', cd = false, warn = false;
+    if(!t && !S.preview && S.stage !== 'egg' && !S.parent){                          // 밤 9시 30분이 넘으면 강제취침까지 남은 시간이 나와요
+      const nw = new Date(), left = 23*3600 - (nw.getHours()*3600 + nw.getMinutes()*60 + nw.getSeconds());
+      if(left > 0 && left <= 90*60){ cd = true; warn = left <= 10*60; t = '🌙 강제취침까지 ' + (left >= 3600 ? Math.floor(left/3600) + '시간 ' + Math.floor((left % 3600)/60) + '분' : Math.floor(left/60) + '분 ' + (left % 60) + '초'); }
+    }
+    tg.hidden = !t || (tab !== 'room' && !cd); tg.textContent = t; tg.classList.toggle('warn', warn); }
   $('#viewing').hidden = !(other && tab === 'room');
   if(other) $('#viewingText').textContent = nm(viewId) + '의 ' + S.name + ' 구경 중 (보기만 가능)';
   const tp = temperOf(S), tc = $('#temperChip');
