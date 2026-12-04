@@ -250,6 +250,11 @@ const EGG_SEC = 300;             // 알은 5분 뒤에 깨어나요 (눌러 주�
 const STAGE_AT = { child:6*DAY, teen:16*DAY, adult:30*DAY };   // 아기 6일, 꼬마 10일, 청소년 14일 = 한 달, 그다음부터 어른
 const NEGLECT_MAX = 30*3600;      // 돌봄이 모자란 상태가 이만큼 쌓이면 집을 나가요 (죽지는 않아요)
 const AWAY_CAP = 12*3600;        // 자리를 비운 동안 줄어드는 상태는 최대 12시간치만 반영해요
+// 밤(23:00~7:30)과 학교 시간(9:00~16:00)에는 가족이 돌봐 줄 수 없어서 상태가 멈춰요. 나이(성장)는 계속 먹어요. 엄마·아빠 친구는 빼요.
+const FREEZE = [[23*60, 24*60, 'night'], [0, 7*60 + 30, 'night'], [9*60, 16*60, 'school']];
+const freezeAt = ms => { const d = new Date(ms), m = d.getHours()*60 + d.getMinutes(); for(const [a, b, k] of FREEZE) if(m >= a && m < b) return k; return null; };
+const frozenFor = (s, ms) => (!s || s.parent || s.preview) ? null : freezeAt(ms);
+let simT = Date.now();                                           // 지금 계산하는 순간 (나중에 몰아서 계산할 때도 시간대를 가려내요)
 const isNight = () => { const h = new Date().getHours(); return h >= 21 || h < 6; };   // 방 창문도 진짜 시간을 따라가요
 const SAVE = 'mongeul-pet-v1';
 const W = 192, H = 132, FLOOR = 104;
@@ -519,6 +524,13 @@ function step(dt, away){
     }
     checkStage(); return;
   }
+  const fz = frozenFor(s, simT);
+  if(fz === 'night'){                                       // 밤에는 푹 자요: 배고픔, 똥, 기분 모두 그대로예요
+    if(!s.nightSleep){ s.nightSleep = true; s.sleeping = true; }
+    checkStage(); return;
+  }
+  if(s.nightSleep){ s.nightSleep = false; s.sleeping = false; say('잘 잤어요! 좋은 아침이에요.', 4); }
+  if(fz === 'school'){ checkStage(); return; }               // 학교에 가 있는 동안도 그대로예요
   s.full = clamp(s.full - dt*(sl?0.00083:0.00333));
   s.joy  = clamp(s.joy  - dt*(sl?0.00056:0.00222));
   if(sl){
@@ -568,9 +580,18 @@ function step(dt, away){
   checkStage();
 }
 function advance(total, away = false){
-  // 나이는 진짜 시간만큼 먹고, 배고픔 같은 상태는 자리를 비운 동안 최대 12시간치만 줄어요
-  if(S.stage !== 'egg' && total > AWAY_CAP){ S.age += total - AWAY_CAP; total = AWAY_CAP; checkStage(); }
-  while(total > 0){ const d = Math.min(30, total); step(d, away); total -= d; }
+  // 나이는 진짜 시간만큼 먹어요. 밤과 학교 시간은 상태가 멈추고, 자리를 비운 동안 줄어드는 건 멈추지 않은 시간 12시간치까지만 반영해요
+  const end = Date.now(), t0 = end - total*1000;
+  let startMs = t0;
+  if(S.stage !== 'egg' && total > AWAY_CAP){
+    let acc = 0, t = end;
+    while(t > t0 && acc < AWAY_CAP*1000){ const a = Math.max(t0, t - 60000); if(!frozenFor(S, (a + t)/2)) acc += t - a; t = a; }
+    startMs = t;
+    if(startMs > t0){ S.age += (startMs - t0)/1000; checkStage(); }
+  }
+  let cur = startMs;
+  while(cur < end){ const d = Math.min(30000, end - cur); simT = cur + d/2; step(d/1000, away); cur += d; }
+  simT = Date.now();
 }
 function hatch(){
   S.stage = 'baby'; S.age = 0;
@@ -597,6 +618,7 @@ function autoMsg(){
   if(S.stage === 'egg') return S.preview ? '새 친구를 기다리고 있어요.' : S.eggT > EGG_SEC*.9 ? '알에 금이 갔어요! 곧 나올 것 같아요.' : '알이 따뜻해요. 살짝 눌러 보세요.';
   if(S.gone) return jp(S.name,'이','가') + ' 쪽지를 남기고 집을 나갔어요. 찾으러 가 주세요.';
   if(S.hosp) return '병원에 입원 중이에요. 퇴원까지 ' + fmtDur(S.hosp.left) + ' 남았어요.';
+  { const z = frozenFor(S, Date.now()); if(z === 'night') return '쿨쿨… 밤에는 쭉 자요. 아침 7시 반에 일어나요.'; if(z === 'school') return '학교에 가 있어요. 오후 4시에 돌아와요.'; }
   if(S.sleeping) return '쿨쿨… 자고 있어요.';
   if(S.sick) return (illKo(S) ? illKo(S) + '에 걸렸어요. ' : '') + ((S.stage !== 'baby' && S.coins < COST.med) ? '몸이 안 좋아요. 약값이 모자라면 재워 주세요.' : '몸이 안 좋아요. 약을 주세요.');
   if(S.tantrum > 0) return '떼를 써요! 타일러 주세요.';
@@ -662,6 +684,7 @@ function act(k){
   if(k === 'menu') return openMenu();
   if(S.stage === 'egg') return say('아직 알이에요. 조금만 기다려 주세요.');
   if(S.hosp) return say('병원에 입원 중이에요. 퇴원까지 ' + fmtDur(S.hosp.left) + ' 남았어요.');
+  { const z = frozenFor(S, Date.now()); if(z) return say(z === 'night' ? '지금은 자는 시간이에요. 아침 7시 반에 일어나요.' : '학교에 가 있어요. 오후 4시에 돌아와요.'); }
   const asleep = S.sleeping;
   if(k === 'sleep'){
     if(asleep){ S.sleeping = false; say('일어났어요. 아함~'); }
@@ -990,6 +1013,8 @@ function openMenu(){
     '<input type="text" id="renameInput" maxlength="8" value="' + escapeHtml(S.name) + '" autocomplete="off">' +
     '<div class="row"><button class="btn ghost" id="growBtn">자라는 순서</button><button class="btn ghost" id="reportBtn">성적표</button></div>' +
     '<div class="row"><button class="btn ghost" id="renameBtn">이름 저장</button><button class="btn ghost" id="skipBtn">하루 건너뛰기(시험용)</button></div>' +
+    '<button class="btn ghost" id="parentBtn">' + (S.parent ? '엄마·아빠 모드 켜짐 (끄기)' : '엄마·아빠 모드 켜기') + '</button>' +
+    '<p class="sub">밤 11시~아침 7시 반, 낮 9시~오후 4시에는 아이들 친구의 시간이 멈춰요(성장은 계속돼요). 엄마·아빠 모드를 켜면 이 친구는 멈추지 않고 24시간 흘러요.</p>' +
     '<button class="btn danger" id="resetBtn">새 알로 다시 시작</button>' +
     '<button class="btn ghost" data-close>닫기</button>'
   );
@@ -999,6 +1024,11 @@ function openMenu(){
     (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(() => { e.target.textContent = '복사했어요'; }, () => { e.target.textContent = link; });
   };
   if($('#famChange')) $('#famChange').onclick = () => openFamily(() => location.reload());
+  $('#parentBtn').onclick = () => {
+    S.parent = !S.parent;
+    if(S.parent && S.nightSleep){ S.nightSleep = false; S.sleeping = false; }
+    save(); pushDb(); closeSheet(); render(); say(S.parent ? '엄마·아빠 모드예요. 이 친구는 시간이 멈추지 않아요.' : '이제 밤과 학교 시간에는 시간이 멈춰요.', 5);
+  };
   $('#growBtn').onclick = openGrowth;
   $('#reportBtn').onclick = openReport;
   $('#renameBtn').onclick = () => { S.name = ($('#renameInput').value || '').trim() || S.name; save(); closeSheet(); render(); };
@@ -1093,6 +1123,7 @@ function statusOf(s){
   if(s.stage === 'egg') return ['알 품는 중', false];
   if(s.gone) return ['가출했어요', true];
   if(s.hosp) return ['입원 중', true];
+  { const z = frozenFor(s, Date.now()); if(z === 'night') return ['밤새 자는 중', false]; if(z === 'school') return ['학교 가는 중', false]; }
   if(s.sleeping) return ['자는 중', false];
   if(s.sick) return [illKo(s) || '아파요', true];
   if(s.tantrum > 0) return ['떼쓰는 중', true];
@@ -1712,6 +1743,7 @@ function actMsg(){
 function joinPlace(k){
   if(!ME || ME.preview) return;
   if(ME.stage === 'egg'){ plazaMsg = '아직 알이라서 놀러 갈 수 없어요.'; plazaUntil = performance.now() + 3000; renderSay(); return; }
+  { const z = frozenFor(ME, Date.now()); if(z){ plazaMsg = z === 'night' ? '밤에는 잠자는 시간이에요. 아침 7시 반 이후에 놀러 가요.' : '학교 시간(오전 9시~오후 4시)에는 놀러 갈 수 없어요.'; plazaUntil = performance.now() + 4000; renderSay(); return; } }
   if(ME.hosp){ plazaMsg = '병원에 입원 중이라 놀러 갈 수 없어요.'; plazaUntil = performance.now() + 4000; renderSay(); return; }
   if(ME.sleeping){ plazaMsg = '지금은 자고 있어요. 깨운 뒤에 놀러 가요.'; plazaUntil = performance.now() + 3500; renderSay(); return; }
   if(ME.sick){ plazaMsg = (illKo(ME) ? illKo(ME) + '에 걸려서' : '아파서') + ' 놀러 갈 수 없어요. 전염병은 다른 친구에게 옮을 수 있어요. 약을 먹고 쉬어요.'; plazaUntil = performance.now() + 5000; renderSay(); return; }
@@ -1981,6 +2013,16 @@ const GLY = {
   'ㄱ':['11111','00001','00001','00001','00001'], 'ㄴ':['10000','10000','10000','10000','11111'], 'ㅏ':['00100','00100','00111','00100','00100'], 'ㅇ':['01110','10001','10001','10001','01110']
 };
 const text5 = (str, x, y, c) => { [...str].forEach((ch, i) => { if(GLY[ch]) pattern(GLY[ch], x + i*7, y, c); }); };
+function drawSchool(t){
+  rect(0, 0, W, 78, '#cfe9ff'); rect(0, 78, W, 54, '#b8d8a0'); rect(0, 104, W, 28, '#d8c8a8');
+  rect(40, 24, 112, 66, '#f2d9a8'); rect(40, 24, 112, 5, '#c0504d'); rect(88, 6, 16, 20, '#e8c27a'); rect(94, 10, 4, 6, '#2a2a4e');
+  rect(94, 66, 18, 24, '#8a5a35'); for(let i = 0; i < 3; i++){ rect(50 + i*0, 38 + i*0, 0, 0, '#fff'); }
+  rect(48, 38, 16, 14, '#8fd0ff'); rect(72, 38, 16, 14, '#8fd0ff'); rect(112, 38, 16, 14, '#8fd0ff'); rect(136, 38, 12, 14, '#8fd0ff');
+  rect(150, 40, 1, 40, '#8a8aa0'); rect(151, 40, 12, 8, '#e5484d');
+  actPet(t*3, { x:38, floor:112, scale:.8, mood:'happy' });
+  rect(46, 92, 8, 10, '#4f8cf0'); rect(47, 93, 6, 3, '#2f5fb0');
+  if(Math.floor(t*2)%2 === 0) pattern(PAT.note, 60, 70, '#ffd23f');
+}
 function drawWard(t, sk){
   const g = ctx;
   rect(0, 0, W, H, '#e6f4ee'); rect(0, 104, W, 28, '#cfe0d8'); rect(0, 104, W, 2, '#b8cfc4');
@@ -2215,6 +2257,7 @@ function frame(now){
   if(place && ME && !ME.preview){
     if(ME.gone) forceLeave('집을 나가서 놀이터에서도 없어졌어요.');
     else if(ME.hosp) forceLeave('병원에 입원해서 놀이터에서 돌아왔어요.');
+    else if(frozenFor(ME, Date.now())) forceLeave(frozenFor(ME, Date.now()) === 'night' ? '밤이 되어서 집으로 돌아와 잠들었어요.' : '학교 갈 시간이라 놀이터에서 돌아왔어요.');
     else if(ME.sleeping) forceLeave(jp(ME.name,'이','가') + ' 졸려서 집으로 돌아와 잠들었어요.');
     else if(ME.sick) forceLeave((illKo(ME) ? illKo(ME) + '에 걸려서 ' : '아파서 ') + '집으로 돌아왔어요. 전염병은 옮을 수 있어서 쉬어야 해요.');
     else if(myAct && ME.energy - playDrain(ME, (Date.now() - myAct.t0)/1000) < 8){ stopAct(); plazaMsg = '너무 지쳤어요. 이제 쉬어야 해요.'; plazaUntil = performance.now() + 4000; renderSay(); }
@@ -2227,6 +2270,8 @@ function frame(now){
     }
   } else if(S && activity && S === ME){
     drawActivity(t);
+  } else if(S && !S.hosp && S.stage !== 'egg' && !S.gone && !S.preview && frozenFor(S, Date.now()) === 'school'){
+    drawSchool(t);
   } else if(S && S.hosp){
     drawWard(t);
     parts = parts.filter(p => (p.life -= dt) > 0);
@@ -2278,7 +2323,7 @@ function render(){
     if(k === 'menu') off = other || S.preview;
     if(!egg && sl && ['feed','snack','play','lesson','job','scold','bath','shop'].includes(k)) off = true;
     if(activity) off = true;
-    if((S.gone || S.hosp) && k !== 'menu') off = true;
+    if((S.gone || S.hosp || frozenFor(S, Date.now())) && k !== 'menu') off = true;
     b.disabled = off;
     b.classList.toggle('need', !!need[k] && !off);
   });
