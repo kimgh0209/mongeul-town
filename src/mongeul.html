@@ -65,6 +65,8 @@ h1{font-family:var(--font-display); font-weight:400; font-size:1.55rem; margin:0
 .scene canvas[hidden]{display:none}
 .labels{position:absolute; inset:0; pointer-events:none; line-height:1.2}
 .labels[hidden]{display:none}
+.sceneTag{position:absolute; left:8px; top:8px; background:rgba(20,20,50,.72); color:#fff; font:700 .74rem/1.4 var(--font-body); padding:2px 11px; border-radius:99px; pointer-events:none}
+.sceneTag[hidden]{display:none}
 .tag{position:absolute; transform:translate(-50%,0); pointer-events:auto; background:rgba(255,255,255,.92); color:#23244a; border:0; border-radius:8px; padding:1px 7px; font:700 .68rem/1.35 var(--font-body); white-space:nowrap; cursor:pointer}
 .tag.me{background:#ffe08a}
 .tag.on::before{content:""; display:inline-block; width:6px; height:6px; border-radius:50%; background:#2fb56a; margin-right:4px; vertical-align:middle}
@@ -190,6 +192,7 @@ input[type=text]{font:inherit; font-size:1.05rem; width:100%; padding:11px 14px;
     <canvas id="cv" width="384" height="264" tabindex="0" aria-label="친구의 방. 친구를 누르면 쓰다듬고, 응가를 누르면 치워요."></canvas>
     <canvas id="pz" width="720" height="448" hidden aria-label="가족 친구들이 모이는 놀이터"></canvas>
     <div class="labels" id="labels" hidden></div>
+    <div class="sceneTag" id="sceneTag" hidden></div>
   </div>
 
   <div class="say" id="say" role="status" aria-live="polite"></div>
@@ -238,7 +241,28 @@ const NEGLECT_MAX = 30*3600;      // 돌봄이 모자란 상태가 이만큼 쌓
 const AWAY_CAP = 12*3600;        // 자리를 비운 동안 줄어드는 상태는 최대 12시간치만 반영해요
 // 밤(23:00~7:30)과 학교 시간(9:00~16:00)에는 가족이 돌봐 줄 수 없어서 상태가 멈춰요. 나이(성장)는 계속 먹어요. 엄마·아빠 친구는 빼요.
 const FREEZE = [[23*60, 24*60, 'night'], [0, 7*60 + 30, 'night'], [9*60, 16*60, 'school']];
-const freezeAt = ms => { const d = new Date(ms), m = d.getHours()*60 + d.getMinutes(); for(const [a, b, k] of FREEZE) if(m >= a && m < b) return k; return null; };
+const HOL = new Set();                                          // 쉬는 날(빨간 날): 'YYYY-MM-DD'
+['2026-01-01','2026-02-16','2026-02-17','2026-02-18','2026-03-02','2026-05-01','2026-05-05','2026-05-25','2026-06-03','2026-06-06','2026-07-17','2026-08-17','2026-09-24','2026-09-25','2026-09-26','2026-10-05','2026-10-09','2026-12-25',
+ '2027-01-01','2027-02-06','2027-02-08','2027-02-09','2027-03-01','2027-05-03','2027-05-05','2027-05-13','2027-06-06','2027-07-19','2027-08-16','2027-09-14','2027-09-15','2027-09-16','2027-10-04','2027-10-11','2027-12-25',
+ '2028-01-01','2028-01-26','2028-01-27','2028-01-28','2028-03-01','2028-05-01','2028-05-02','2028-05-05','2028-06-06','2028-07-17','2028-08-15','2028-10-02','2028-10-03','2028-10-04','2028-10-09','2028-12-25'].forEach(x => HOL.add(x));
+const dkey = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const isOffDay = d => { const w = d.getDay(); return w === 0 || w === 6 || HOL.has(dkey(d)); };
+const freezeAt = ms => { const d = new Date(ms), m = d.getHours()*60 + d.getMinutes(); for(const [a, b, k] of FREEZE){ if(k === 'school' && isOffDay(d)) continue; if(m >= a && m < b) return k; } return null; };
+// 올해와 내년의 공휴일은 인터넷에서 한 번씩 받아 와서 기억해 둬요 (받지 못해도 위의 기본 목록으로 돌아가요)
+function loadHolidays(){
+  const yr = new Date().getFullYear();
+  let cache = {}; try{ cache = JSON.parse(localStorage.getItem('mg-hol') || '{}') || {}; }catch(e){}
+  Object.keys(cache).forEach(y => ((cache[y] && cache[y].d) || []).forEach(x => HOL.add(x)));
+  [yr, yr + 1].forEach(y => {
+    if(cache[y] && Date.now() - cache[y].t < 30*86400000) return;
+    fetch('https://date.nager.at/api/v3/PublicHolidays/' + y + '/KR').then(r => r.ok ? r.json() : Promise.reject()).then(j => {
+      const d = (j || []).map(h => h.date).filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x));
+      if(!d.length) return;
+      d.forEach(x => HOL.add(x)); cache[y] = { t:Date.now(), d };
+      try{ localStorage.setItem('mg-hol', JSON.stringify(cache)); }catch(e){}
+    }).catch(() => {});
+  });
+}
 const frozenFor = (s, ms) => (!s || s.parent || s.preview) ? null : freezeAt(ms);
 let simT = Date.now();                                           // 지금 계산하는 순간 (나중에 몰아서 계산할 때도 시간대를 가려내요)
 const isNight = () => { const h = new Date().getHours(); return h >= 21 || h < 6; };   // 방 창문도 진짜 시간을 따라가요
@@ -604,7 +628,7 @@ function autoMsg(){
   if(S.stage === 'egg') return S.preview ? '새 친구를 기다리고 있어요.' : S.eggT > EGG_SEC*.9 ? '알에 금이 갔어요! 곧 나올 것 같아요.' : '알이 따뜻해요. 살짝 눌러 보세요.';
   if(S.gone) return jp(S.name,'이','가') + ' 쪽지를 남기고 집을 나갔어요. 찾으러 가 주세요.';
   if(S.hosp) return '병원에 입원 중이에요. 퇴원까지 ' + fmtDur(S.hosp.left) + ' 남았어요.';
-  { const z = frozenFor(S, Date.now()); if(z === 'night') return '쿨쿨… 밤에는 쭉 자요. 아침 7시 반에 일어나요.'; if(z === 'school') return '학교에 가 있어요. 오후 4시에 돌아와요.'; }
+  { const z = frozenFor(S, Date.now()); if(z === 'night') return '쿨쿨… 강제취침 시간이에요. 아침 7시 반에 일어나요.'; if(z === 'school') return '학교에 갔어요. 오후 4시에 돌아와요.'; }
   if(S.sleeping) return '쿨쿨… 자고 있어요.';
   if(S.sick) return (illKo(S) ? illKo(S) + '에 걸렸어요. ' : '') + ((S.stage !== 'baby' && S.coins < COST.med) ? '몸이 안 좋아요. 약값이 모자라면 재워 주세요.' : '몸이 안 좋아요. 약을 주세요.');
   if(S.tantrum > 0) return '떼를 써요! 타일러 주세요.';
@@ -670,7 +694,7 @@ function act(k){
   if(k === 'menu') return openMenu();
   if(S.stage === 'egg') return say('아직 알이에요. 조금만 기다려 주세요.');
   if(S.hosp) return say('병원에 입원 중이에요. 퇴원까지 ' + fmtDur(S.hosp.left) + ' 남았어요.');
-  { const z = frozenFor(S, Date.now()); if(z) return say(z === 'night' ? '지금은 자는 시간이에요. 아침 7시 반에 일어나요.' : '학교에 가 있어요. 오후 4시에 돌아와요.'); }
+  { const z = frozenFor(S, Date.now()); if(z) return say(z === 'night' ? '강제취침 시간이에요. 아침 7시 반에 일어나요.' : '학교에 갔어요. 오후 4시에 돌아와요.'); }
   const asleep = S.sleeping;
   if(k === 'sleep'){
     if(asleep){ S.sleeping = false; say('일어났어요. 아함~'); }
@@ -1109,7 +1133,7 @@ function statusOf(s){
   if(s.stage === 'egg') return ['알 품는 중', false];
   if(s.gone) return ['가출했어요', true];
   if(s.hosp) return ['입원 중', true];
-  { const z = frozenFor(s, Date.now()); if(z === 'night') return ['밤새 자는 중', false]; if(z === 'school') return ['학교 가는 중', false]; }
+  { const z = frozenFor(s, Date.now()); if(z === 'night') return ['강제취침 중', false]; if(z === 'school') return ['학교에 갔어요', false]; }
   if(s.sleeping) return ['자는 중', false];
   if(s.sick) return [illKo(s) || '아파요', true];
   if(s.tantrum > 0) return ['떼쓰는 중', true];
@@ -1729,7 +1753,7 @@ function actMsg(){
 function joinPlace(k){
   if(!ME || ME.preview) return;
   if(ME.stage === 'egg'){ plazaMsg = '아직 알이라서 놀러 갈 수 없어요.'; plazaUntil = performance.now() + 3000; renderSay(); return; }
-  { const z = frozenFor(ME, Date.now()); if(z){ plazaMsg = z === 'night' ? '밤에는 잠자는 시간이에요. 아침 7시 반 이후에 놀러 가요.' : '학교 시간(오전 9시~오후 4시)에는 놀러 갈 수 없어요.'; plazaUntil = performance.now() + 4000; renderSay(); return; } }
+  { const z = frozenFor(ME, Date.now()); if(z){ plazaMsg = z === 'night' ? '밤에는 잠자는 시간이에요. 아침 7시 반 이후에 놀러 가요.' : '학교에 가 있는 시간(평일 오전 9시~오후 4시)에는 놀러 갈 수 없어요.'; plazaUntil = performance.now() + 4000; renderSay(); return; } }
   if(ME.hosp){ plazaMsg = '병원에 입원 중이라 놀러 갈 수 없어요.'; plazaUntil = performance.now() + 4000; renderSay(); return; }
   if(ME.sleeping){ plazaMsg = '지금은 자고 있어요. 깨운 뒤에 놀러 가요.'; plazaUntil = performance.now() + 3500; renderSay(); return; }
   if(ME.sick){ plazaMsg = (illKo(ME) ? illKo(ME) + '에 걸려서' : '아파서') + ' 놀러 갈 수 없어요. 전염병은 다른 친구에게 옮을 수 있어요. 약을 먹고 쉬어요.'; plazaUntil = performance.now() + 5000; renderSay(); return; }
@@ -1999,6 +2023,17 @@ const GLY = {
   'ㄱ':['11111','00001','00001','00001','00001'], 'ㄴ':['10000','10000','10000','10000','11111'], 'ㅏ':['00100','00100','00111','00100','00100'], 'ㅇ':['01110','10001','10001','10001','01110']
 };
 const text5 = (str, x, y, c) => { [...str].forEach((ch, i) => { if(GLY[ch]) pattern(GLY[ch], x + i*7, y, c); }); };
+function drawBedroom(t){
+  rect(36, 62, 8, 34, '#6b4326'); rect(36, 62, 8, 3, '#8a5a35');                       // 침대 머리판
+  rect(40, 92, 116, 7, '#8a5a35'); rect(42, 96, 5, 10, '#6b4326'); rect(148, 96, 5, 10, '#6b4326');
+  rect(44, 80, 112, 13, '#dfe6ff'); rect(44, 80, 112, 2, '#ffffff');
+  rect(48, 72, 28, 9, '#ffffff'); rect(48, 72, 28, 2, '#eef1ff');
+  drawPet(t, ctx, { x:64, floor:82, scale:.9, mood:'sleep', body:S, type:(S.stage === 'adult' ? S.type : null), noZ:true });
+  rect(68, 78, 90, 18, '#6f7fd0'); rect(68, 78, 90, 3, '#8d9cea'); for(let i = 0; i < 5; i++) rect(76 + i*17, 84, 6, 2, '#8d9cea');
+  const zz = md(t*10, 30);
+  pattern(PAT.z, 78, 52 - zz*.6, '#dfe6ff'); pattern(PAT.z, 90, 40 - zz*.5, '#c0cbff'); pattern(PAT.z, 102, 28 - zz*.4, '#a9b6ff');
+  rect(166, 62, 12, 3, '#8a5a35'); rect(170, 54, 4, 8, '#ffd23f'); ell(172, 52, 5, 4, 'rgba(255,230,140,.35)');   // 작은 취침등
+}
 function drawSchool(t){
   rect(0, 0, W, 78, '#cfe9ff'); rect(0, 78, W, 54, '#b8d8a0'); rect(0, 104, W, 28, '#d8c8a8');
   rect(40, 24, 112, 66, '#f2d9a8'); rect(40, 24, 112, 5, '#c0504d'); rect(88, 6, 16, 20, '#e8c27a'); rect(94, 10, 4, 6, '#2a2a4e');
@@ -2274,6 +2309,7 @@ function frame(now){
     } else { pet.vx = 0; if(S.stage === 'egg') pet.x = 96; }
     S.poops.forEach(x => { pattern(PAT.poop, x - 4, FLOOR + 4, '#8a5a35'); pattern(['0000100','0001000'], x - 3, FLOOR + 5, '#b98a5e'); });
     if(S.gone){ rect(84, 108, 14, 9, '#fff3d6'); rect(86, 111, 10, 1, '#b8a98a'); rect(86, 113, 7, 1, '#b8a98a'); pattern(PAT.heart, 98, 106, '#ff9db0'); }
+    else if(S.sleeping && S.stage !== 'egg') drawBedroom(t);
     else drawPet(t, ctx, { body:S, type:(S.stage === 'adult' ? S.type : null), showTantrum:true });
     parts = parts.filter(p => (p.life -= dt) > 0);
     parts.forEach(p => { p.y += p.vy*dt; pattern(PAT[p.kind], p.x - 2, p.y - 2, PCOL[p.kind]); });
@@ -2314,6 +2350,9 @@ function render(){
     b.classList.toggle('need', !!need[k] && !off);
   });
   $('#a-sleep span').textContent = sl ? '깨우기' : '재우기';
+  { const tg = $('#sceneTag'), z = (!S.preview && S.stage !== 'egg') ? frozenFor(S, Date.now()) : null;
+    const t = S.hosp ? '🏥 입원 중' : z === 'night' ? '🌙 강제취침 · 아침 7시 반에 일어나요' : z === 'school' ? '🏫 학교에 갔어요 · 오후 4시에 돌아와요' : '';
+    tg.hidden = !t || tab !== 'room'; tg.textContent = t; }
   $('#viewing').hidden = !(other && tab === 'room');
   if(other) $('#viewingText').textContent = nm(viewId) + '의 ' + S.name + ' 구경 중 (보기만 가능)';
   const tp = temperOf(S), tc = $('#temperChip');
@@ -2678,6 +2717,7 @@ function startUp(){
   render(); renderStrip();
 }
 buildGrid();
+loadHolidays();
 if(ME){ startUp(); ensureFamily(() => connect()); }
 else { ME = S = fresh(0, SPECIES[0].nm, true); render(); ensureFamily(() => { openIntro(); connect(); }); }
 
