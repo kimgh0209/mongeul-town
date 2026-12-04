@@ -361,6 +361,36 @@ const CAREERS = {
   imp:       { ko:'개그맨', title:'개그맨', story:(n,sp) => '말썽도 많이 부렸던 ' + jp(n,'은','는') + ' 장난기를 살려 개그맨이 되었어요. 어디서든 웃음소리가 끊이지 않는대요.' },
   laborer:   { ko:'공사장 일꾼', title:'공사장 일꾼', story:(n,sp) => '놀기만 하고 배움은 뒤로 미뤘던 ' + jp(n,'은','는') + ' 어른이 되어 공사장에서 땀 흘려 일하는 일꾼이 되었어요. 힘든 일이지만 정직하게 일해서 마을에 꼭 필요한 사람이에요.', tip:'공부만이 전부는 아니지만, 배우고 일하고 노는 걸 골고루 해 보면 갈 수 있는 길이 훨씬 넓어져요.' },
   rascal:    { ko:'백수', title:'집에서 쉬는 백수', story:(n,sp) => '돌봄을 받지 못하고 말썽만 부리던 ' + jp(n,'은','는') + ' 어른이 되었지만 아직 하고 싶은 일을 찾지 못했어요. 그래도 누군가 따뜻하게 손을 내밀면 달라질 수 있대요.', tip:'밥, 배움, 타이르기를 꾸준히 해 주면 얌전하게 자라요.' },
+  nurse: { ko:'간호사', title:'간호사', story:(n,sp) => '아픈 친구 곁을 지키던 ' + jp(n,'은','는') + ' 간호사가 되었어요. 따뜻한 손길로 환자들을 살피고, 주사 맞는 아이들도 달래 줘요.' },
+  pharmacist: { ko:'약사', title:'약사', story:(n,sp) => '꼼꼼하게 공부하고 손재주도 좋은 ' + jp(n,'은','는') + ' 약사가 되었어요. 알맞은 약을 정확하게 지어 주는 믿음직한 약국 주인이에요.' },
+  vet: { ko:'수의사', title:'수의사', story:(n,sp) => '동물 친구들을 아끼던 ' + jp(n,'은','는') + ' 수의사가 되었어요. 아픈 강아지와 고양이도 진찰실에서는 얌전해져요.' },
+  painter: { ko:'화가', title:'화가', story:(n,sp) => '그림 그리기를 좋아하던 ' + jp(n,'은','는') + ' 화가가 되었어요. 전시회마다 따뜻한 색깔의 그림이 걸려요.' },
+  designer: { ko:'디자이너', title:'디자이너', story:(n,sp) => '손재주와 감각이 좋은 ' + jp(n,'은','는') + ' 디자이너가 되었어요. 마을 사람들이 입는 옷과 쓰는 물건이 점점 예뻐졌어요.' },
+  photographer: { ko:'사진작가', title:'사진작가', story:(n,sp) => '풍경과 친구들을 찍던 ' + jp(n,'은','는') + ' 사진작가가 되었어요. 찰칵! 하면 모두의 가장 좋은 순간이 남아요.' },
+  cartoonist: { ko:'만화가', title:'만화가', story:(n,sp) => '이야기와 그림을 함께 좋아한 ' + jp(n,'은','는') + ' 만화가가 되었어요. 새 만화가 나오는 날엔 서점 앞에 줄이 길어요.' },
+  composer: { ko:'작곡가', title:'작곡가', story:(n,sp) => '음악을 사랑한 ' + jp(n,'은','는') + ' 작곡가가 되었어요. 마을에서 흘러나오는 노래 중 많은 곡이 직접 만든 곡이에요.' },
+  actor: { ko:'배우', title:'배우', story:(n,sp) => '무대와 이야기를 좋아한 ' + jp(n,'은','는') + ' 배우가 되었어요. 다양한 역할로 관객을 울리고 웃겨요.' },
+  announcer: { ko:'아나운서', title:'아나운서', story:(n,sp) => '또박또박 말 잘하는 ' + jp(n,'은','는') + ' 아나운서가 되었어요. 뉴스 시간에 목소리가 마을에 퍼져요.' },
+  youtuber: { ko:'유튜버', title:'유튜버', story:(n,sp) => '친구들과 놀며 재미있는 걸 많이 겪은 ' + jp(n,'은','는') + ' 유튜버가 되었어요. 영상마다 구독자가 쑥쑥 늘어요.' },
+  programmer: { ko:'프로그래머', title:'프로그래머', story:(n,sp) => '숫자와 논리를 좋아한 ' + jp(n,'은','는') + ' 프로그래머가 되었어요. 직접 만든 프로그램이 마을의 하루를 편하게 해 줘요.' },
+  astronaut: { ko:'우주비행사', title:'우주비행사', story:(n,sp) => '공부도 체력도 용기도 다 갖춘 ' + jp(n,'은','는') + ' 우주비행사가 되었어요. 별이 가득한 우주에서 지구를 내려다봐요.' },
+  engineer: { ko:'엔지니어', title:'엔지니어', story:(n,sp) => '손재주와 수학을 함께 잘한 ' + jp(n,'은','는') + ' 엔지니어가 되었어요. 튼튼한 다리와 멋진 기계를 만들어요.' },
+  architect: { ko:'건축가', title:'건축가', story:(n,sp) => '그림과 계산을 함께 좋아한 ' + jp(n,'은','는') + ' 건축가가 되었어요. 직접 설계한 집에서 모두가 포근하게 살아요.' },
+  farmer: { ko:'농부', title:'농부', story:(n,sp) => '밭에서 땀 흘리며 자란 ' + jp(n,'은','는') + ' 농부가 되었어요. 올해도 밭에는 맛있는 작물이 가득해요.' },
+  zookeeper: { ko:'사육사', title:'사육사', story:(n,sp) => '동물을 좋아하고 책임감 있는 ' + jp(n,'은','는') + ' 사육사가 되었어요. 동물 친구들이 사육사님만 보면 달려와요.' },
+  hairdresser: { ko:'미용사', title:'미용사', story:(n,sp) => '손재주와 센스가 좋은 ' + jp(n,'은','는') + ' 미용사가 되었어요. 가위질 몇 번이면 모두 새사람이 돼요.' },
+  barista: { ko:'카페 사장님', title:'카페 사장님', story:(n,sp) => '커피와 빵 냄새를 좋아하던 ' + jp(n,'은','는') + ' 카페 사장님이 되었어요. 따뜻한 한 잔과 이야기가 있는 동네 사랑방이에요.' },
+  attendant: { ko:'승무원', title:'승무원', story:(n,sp) => '영어를 잘하고 친절한 ' + jp(n,'은','는') + ' 승무원이 되었어요. 하늘 위에서도 웃는 얼굴로 손님을 맞아요.' },
+  diplomat: { ko:'외교관', title:'외교관', story:(n,sp) => '영어와 역사에 밝고 예의 바른 ' + jp(n,'은','는') + ' 외교관이 되었어요. 여러 나라 사람들이 친구가 되도록 도와요.' },
+  lawyer: { ko:'변호사', title:'변호사', story:(n,sp) => '똑똑하고 말을 잘하는 ' + jp(n,'은','는') + ' 변호사가 되었어요. 억울한 친구들의 편이 되어 줘요.' },
+  judge: { ko:'판사', title:'판사', story:(n,sp) => '공정하고 예의 바른 ' + jp(n,'은','는') + ' 판사가 되었어요. 땅땅땅! 모두가 믿을 수 있는 판결을 내려요.' },
+  reporter: { ko:'기자', title:'기자', story:(n,sp) => '궁금한 건 못 참던 ' + jp(n,'은','는') + ' 기자가 되었어요. 마을 곳곳을 뛰어다니며 소식을 전해요.' },
+  taekwondo: { ko:'태권도 사범', title:'태권도 사범님', story:(n,sp) => '튼튼하고 예의 바른 ' + jp(n,'은','는') + ' 태권도 사범님이 되었어요. 아이들에게 힘과 예절을 함께 가르쳐요.' },
+  magician: { ko:'마술사', title:'마술사', story:(n,sp) => '재주 많고 사람들 앞에 서기를 좋아한 ' + jp(n,'은','는') + ' 마술사가 되었어요. 모자에서 토끼가 쑥! 나올 때마다 박수가 터져요.' },
+  pilot: { ko:'파일럿', title:'파일럿', story:(n,sp) => '똑똑하고 용감하고 침착한 ' + jp(n,'은','는') + ' 파일럿이 되었어요. 구름 위를 날며 모두를 안전하게 데려다줘요.' },
+  businessman: { ko:'사업가', title:'사업가', story:(n,sp) => '코인을 알뜰하게 모으고 사람을 잘 이끈 ' + jp(n,'은','는') + ' 사업가가 되었어요. 마을에서 가장 큰 가게를 열었어요.' },
+  soldier: { ko:'군인', title:'군인', story:(n,sp) => '튼튼하고 용감하고 규칙을 잘 지킨 ' + jp(n,'은','는') + ' 군인이 되었어요. 나라와 마을을 든든하게 지켜요.' },
+  patissier: { ko:'파티시에', title:'파티시에', story:(n,sp) => '달콤한 걸 예쁘게 만드는 ' + jp(n,'은','는') + ' 파티시에가 되었어요. 케이크 가게 앞은 늘 줄이 길어요.' },
   plain:     { ko:'회사원', title:'회사원', story:(n,sp) => '이것저것 해 보며 천천히 자란 ' + jp(n,'은','는') + ' 마을 회사에 다니는 회사원이 되었어요. 점심시간과 간식 시간이 제일 좋대요.' }
 };
 function careerOf(s){
@@ -376,26 +406,56 @@ function careerOf(s){
   const sc = {
     scholar: s.int*3 + j('library')*1,
     librarian: j('library') >= 3 ? s.int*2 + j('library')*3 : 0,
-    teacher: (s.disc >= 6 && s.cha >= 6) ? s.disc*2.5 + s.cha*2 + s.int*1.5 : 0,
+    teacher: (s.disc >= 8 && s.cha >= 8 && s.int >= 8) ? s.disc*2.5 + s.cha*2 + s.int*1.5 : 0,
     guardian: (s.str + s.brave)*2 + j('patrol') + j('hunt')*3,
     police: (j('patrol') + j('hunt') >= 2 && s.disc >= 6) ? s.brave*2 + s.disc*2 + s.str + (j('patrol') + j('hunt'))*1.5 : 0,
     hunter: j('hunt') >= 3 ? s.brave*2 + s.str*2 + j('hunt')*5 : 0,
     explorer: s.brave*3 + j('patrol')*2,
     athlete: sj('pe') >= 6 ? s.str*2 + sj('pe')*2 : 0,
-    star: s.cha*3 + j('perform')*2 + sj('music')*1.5,
-    baker: j('bakery') >= 3 ? s.skill*2 + s.cha + j('bakery')*5 : 0,
+    star: (j('perform') >= 1 || sj('music') >= 4) ? s.cha*3 + j('perform')*2 + sj('music')*1.5 : 0,
+    baker: j('bakery') >= 3 ? s.skill*2 + j('bakery')*5 : 0,
     chef: (s.skill >= 6 && j('bakery') >= 1) ? s.skill*2.6 + s.int*.5 + sj('art')*.5 + j('bakery')*2 : 0,
     craftsman: s.skill*2.6 + s.int*1,
     courier: s.str*2 + s.brave + j('delivery')*3,
     gardener: s.str + s.skill*1.5 + j('weed')*3,
-    elder: s.disc*3 + lowest*2 + Math.min(ns, nw, np)*3
+    elder: (s.disc >= 8 && lowest >= 8) ? s.disc*3 + lowest*2 + Math.min(ns, nw, np)*3 : 0,           // 능력치가 골고루 높을 때만
+    nurse: ((sj('sci') >= 4 || (s.nHosp || 0) >= 1) && s.disc >= 5 && s.cha >= 4) ? s.disc*2 + s.cha*1.5 + sj('sci')*1.5 + (s.nHosp || 0)*3 : 0,
+    pharmacist: (sj('sci') >= 6 && s.skill >= 5) ? sj('sci')*2 + s.skill*1.5 + s.int*1.5 + s.disc : 0,
+    vet: (sj('sci') >= 6 && s.cha >= 5) ? sj('sci')*2 + s.cha*2 + s.disc + j('weed') : 0,
+    painter: sj('art') >= 8 ? sj('art')*3 + s.skill*1.5 : 0,
+    designer: (sj('art') >= 5 && s.skill >= 8) ? sj('art')*2 + s.skill*2 + s.cha*.5 : 0,
+    photographer: (s.skill >= 6 && s.cha >= 5 && sj('art') >= 3 && j('delivery') >= 1) ? s.skill*1.5 + s.cha*1.5 + sj('art')*2 + j('delivery')*3 : 0,
+    cartoonist: (sj('kor') >= 6 && sj('art') >= 5) ? sj('kor')*2 + sj('art')*2 + s.skill : 0,
+    composer: (sj('music') >= 8 && s.int >= 5) ? sj('music')*3 + s.int : 0,
+    actor: (s.cha >= 8 && sj('kor') >= 4) ? s.cha*2.2 + sj('kor')*1.5 + sj('music')*.5 + j('perform')*1.5 : 0,
+    announcer: (s.cha >= 6 && sj('kor') >= 6 && s.disc >= 8) ? s.cha*1.5 + sj('kor')*2 + s.disc*1.5 + sj('eng') : 0,
+    youtuber: (np >= 15 && s.cha >= 5) ? np + s.cha*2 + s.skill + j('perform') : 0,
+    programmer: (sj('math') >= 8 && s.skill >= 4) ? sj('math')*2.5 + s.skill*1.5 + s.int : 0,
+    astronaut: (s.int >= 10 && s.brave >= 8 && s.str >= 6 && sj('sci') >= 6) ? s.int*1.5 + s.brave*1.5 + s.str + sj('sci')*1.5 + 10 : 0,
+    engineer: (sj('math') >= 5 && s.skill >= 8) ? sj('math')*2 + s.skill*2 + s.int : 0,
+    architect: (s.skill >= 6 && sj('art') >= 4 && sj('math') >= 4) ? s.skill*1.5 + sj('art')*2.2 + sj('math')*1.5 + s.int*.5 : 0,
+    farmer: (j('weed') >= 3 && s.str >= 6) ? j('weed')*3 + s.str*1.5 + s.skill : 0,
+    zookeeper: (s.cha >= 5 && s.disc >= 5 && s.str >= 5) ? s.cha*1.5 + s.disc*1.5 + s.str*1.5 + s.brave*.5 + j('weed') : 0,
+    hairdresser: (s.skill >= 6 && s.cha >= 6 && sj('art') >= 3) ? s.skill*1.5 + s.cha*2 + sj('art')*1.5 : 0,
+    barista: (s.skill >= 5 && s.cha >= 5 && j('bakery') >= 2) ? s.skill*1.2 + s.cha*2.5 + j('bakery')*3 : 0,
+    attendant: (sj('eng') >= 5 && s.cha >= 6 && s.disc >= 6) ? sj('eng')*2 + s.cha*1.5 + s.disc*1.5 : 0,
+    diplomat: (sj('eng') >= 6 && s.disc >= 8 && s.int >= 8 && sj('hist') >= 3) ? sj('eng')*2 + s.disc*2 + s.int + sj('hist')*1.5 : 0,
+    lawyer: (s.int >= 10 && s.disc >= 6 && sj('kor') >= 6) ? s.int*1.5 + sj('kor')*2 + s.disc*1.5 : 0,
+    judge: (s.disc >= 10 && s.int >= 10 && sj('kor') >= 5 && sj('hist') >= 3) ? s.disc*2.5 + s.int*1.5 + sj('kor') + sj('hist') : 0,
+    reporter: (sj('kor') >= 5 && s.brave >= 8 && s.cha >= 4) ? sj('kor')*2 + s.brave*1.5 + s.cha*1.5 + j('patrol') + j('delivery') : 0,
+    taekwondo: (s.str >= 8 && s.disc >= 6 && s.brave >= 6) ? s.str*1.5 + s.disc*2 + s.brave*1.5 + sj('pe') : 0,
+    magician: (s.skill >= 6 && s.cha >= 6 && s.int >= 5) ? s.skill*1.5 + s.cha*1.5 + s.int + j('perform') : 0,
+    pilot: (s.int >= 8 && s.brave >= 8 && s.disc >= 6 && sj('math') >= 5) ? s.int*1.2 + s.brave*1.5 + s.disc*1.5 + sj('math')*1.5 : 0,
+    businessman: ((s.coins || 0) >= 150 && s.int >= 6 && s.cha >= 6) ? (s.coins || 0)/10 + s.int*1.5 + s.cha*1.5 + s.disc : 0,
+    soldier: (s.str >= 8 && s.brave >= 8 && s.disc >= 6) ? s.str*1.5 + s.brave*2 + s.disc*1.5 + j('hunt') : 0,
+    patissier: (j('bakery') >= 3 && sj('art') >= 4 && s.skill >= 6) ? s.skill*1.5 + sj('art')*3 + j('bakery')*2.5 : 0
   };
   let best = 'plain', bv = -1;
   Object.keys(sc).forEach(k => { if(sc[k] > bv){ bv = sc[k]; best = k; } });
   if(best === 'scholar'){                                   // 가장 잘한 과목에 따라 직업이 달라져요
     const top = ['kor','eng','math','hist','sci'].reduce((a, k) => (sb[k] || 0) > (sb[a] || 0) ? k : a, 'kor');
     if((sb[top] || 0) >= 10){
-      if(top === 'sci' && s.disc >= 5) return 'doctor';      // 과학을 잘하고 책임감이 있으면 의사
+      if(top === 'sci' && s.disc >= 8) return 'doctor';      // 과학을 잘하고 책임감이 있으면 의사
       return { kor:'writer', eng:'interpreter', math:'mathematician', hist:'historian', sci:'scientist' }[top];
     }
   }
@@ -849,7 +909,7 @@ function goHospital(){
   if(!S || S !== ME || !S.sick || activity) return;
   if(!pay(hospFee(S))) return;
   const ik = illKo(S) || '병', stay = hospStay(S);
-  S.sleeping = false;
+  S.sleeping = false; S.nHosp = (S.nHosp || 0) + 1;
   startActivity('hospital', stay ? ik + ' 때문에 입원했어요. 병원에서 푹 쉬어요.' : '주사 맞고 다 나았어요! 참 잘했어요.', 9, () => {
     if(stay){ S.hosp = { left:stay, ill:S.ill }; S.joy = clamp(S.joy - 3); }
     else { S.sick = false; S.ill = null; S.health = Math.max(S.health, 70); S.joy = clamp(S.joy + 3); }
@@ -1050,6 +1110,7 @@ function openMenu(){
     '<label class="sub" for="renameInput">이름 바꾸기</label>' +
     '<input type="text" id="renameInput" maxlength="8" value="' + escapeHtml(S.name) + '" autocomplete="off">' +
     '<div class="row"><button class="btn ghost" id="growBtn">자라는 순서</button><button class="btn ghost" id="reportBtn">성적표</button></div>' +
+    '<button class="btn ghost" id="jobGuideBtn">직업 도감</button>' +
     '<div class="row"><button class="btn ghost" id="renameBtn">이름 저장</button><button class="btn ghost" id="skipBtn">하루 건너뛰기(시험용)</button></div>' +
     '<button class="btn ghost" id="parentBtn">' + (S.parent ? '엄마·아빠 모드 켜짐 (끄기)' : '엄마·아빠 모드 켜기') + '</button>' +
     '<p class="sub">밤 11시~아침 7시 반, 낮 9시~오후 4시에는 아이들 친구의 시간이 멈춰요(성장은 계속돼요). 엄마·아빠 모드를 켜면 이 친구는 멈추지 않고 24시간 흘러요.</p>' +
@@ -1067,6 +1128,7 @@ function openMenu(){
     if(S.parent && S.nightSleep){ S.nightSleep = false; S.sleeping = false; }
     save(); pushDb(); closeSheet(); render(); say(S.parent ? '엄마·아빠 모드예요. 이 친구는 시간이 멈추지 않아요.' : '이제 밤과 학교 시간에는 시간이 멈춰요.', 5);
   };
+  $('#jobGuideBtn').onclick = openJobGuide;
   $('#growBtn').onclick = openGrowth;
   $('#reportBtn').onclick = openReport;
   $('#renameBtn').onclick = () => { S.name = ($('#renameInput').value || '').trim() || S.name; save(); closeSheet(); render(); };
@@ -1082,6 +1144,12 @@ function openMenu(){
     if(cloudRef){ try{ cloudRef.delete(); }catch(err){} }
     ME = S = fresh(0, SPECIES[0].nm, true); V = null; viewId = null; render(); renderStrip(); openIntro();
   };
+}
+const JOB_GUIDE = [["공부와 연구", [["대학교수", "지능이 아주 높아요"], ["사서", "도서관 알바를 3번 이상 하고 지능이 높아요"], ["의사", "과학을 가장 잘하고 예의가 아주 높아요"], ["과학자", "과학 점수가 가장 높아요"], ["작가", "국어를 가장 잘해요"], ["통역사", "영어를 가장 잘해요"], ["수학자", "수학을 가장 잘해요"], ["역사학자", "국사를 가장 잘해요"], ["약사", "과학과 손재주가 좋아요"], ["프로그래머", "수학이 높고 손재주가 있어요"], ["엔지니어", "수학과 손재주가 높아요"], ["건축가", "손재주, 미술, 수학이 모두 좋아요"]]], ["건강과 돌봄", [["간호사", "예의와 매력이 있고 병원에 가 본 경험이 있어요"], ["수의사", "과학과 매력이 높아요"], ["사육사", "매력, 예의, 체력이 모두 좋아요"]]], ["예술과 방송", [["화가", "미술 수업 점수가 높아요"], ["디자이너", "미술과 손재주가 높아요"], ["사진작가", "손재주, 매력, 미술이 좋아요"], ["만화가", "국어와 미술이 모두 높아요"], ["작곡가", "음악 수업 점수가 높아요"], ["가수", "매력과 공연 알바, 음악 점수가 높아요"], ["배우", "매력이 높고 국어를 잘해요"], ["아나운서", "매력, 국어, 예의가 높아요"], ["유튜버", "놀이를 아주 많이 하고 매력이 있어요"], ["마술사", "손재주, 매력, 지능이 두루 좋아요"]]], ["몸과 용기", [["소방관", "체력과 용기가 높아요"], ["경찰관", "용기와 예의가 높고 순찰이나 토벌을 해 봤어요"], ["군인", "체력, 용기, 예의가 모두 높아요"], ["토벌대원", "토벌 알바를 3번 이상 해요"], ["운동선수", "체육 점수와 체력이 높아요"], ["태권도 사범", "체력, 예의, 용기가 높아요"], ["우주비행사", "지능, 용기, 체력, 과학이 모두 높아요"], ["파일럿", "지능, 용기, 예의, 수학이 높아요"], ["여행 가이드", "용기가 높고 순찰을 많이 해요"]]], ["일상과 서비스", [["택배 기사", "체력이 높고 배달 알바를 많이 해요"], ["정원사", "잡초 뽑기를 많이 하고 손재주가 있어요"], ["농부", "잡초 뽑기를 많이 하고 체력이 좋아요"], ["제빵사", "빵집 알바를 아주 많이 해요"], ["요리사", "손재주가 높고 빵집 알바를 해 봤어요"], ["파티시에", "빵집 알바, 미술, 손재주가 좋아요"], ["카페 사장님", "빵집 알바를 하고 손재주와 매력이 있어요"], ["미용사", "손재주, 매력, 미술이 좋아요"], ["목수", "손재주가 아주 높아요"], ["승무원", "영어, 매력, 예의가 높아요"]]], ["말과 나라", [["선생님", "예의와 매력이 높아요"], ["변호사", "지능, 국어, 예의가 높아요"], ["판사", "예의, 지능, 국어, 국사가 아주 높아요"], ["기자", "국어와 용기가 있고 돌아다니기를 좋아해요"], ["외교관", "영어, 예의, 지능, 국사가 높아요"], ["사업가", "코인을 많이 모으고 지능과 매력이 있어요"]]], ["골고루 자란 경우", [["이장님", "예의가 높고 공부, 일, 놀이를 골고루 했어요"], ["회사원", "능력치가 아직 적고 이것저것 해 봤어요"]]], ["돌봄이 부족했을 때", [["개그맨", "실수가 많았지만 장난기가 넘쳐요"], ["공사장 일꾼", "수업을 거의 안 듣고 놀기만 했어요"], ["백수", "가출이나 실수가 많고 예의가 낮아요"]]]];
+function openJobGuide(){
+  openSheet('<h2>직업 도감</h2><p class="ink">어른이 되면 키운 방식에 따라 직업이 정해져요. 모두 ' + JOB_GUIDE.reduce((a, g) => a + g[1].length, 0) + '가지예요.</p>' +
+    JOB_GUIDE.map(([grp, list]) => '<p class="sub"><b>' + grp + '</b></p>' + list.map(([k, d]) => '<div class="opt" style="cursor:default"><div><b>' + escapeHtml(k) + '</b><small>' + escapeHtml(d) + '</small></div></div>').join('')).join('') +
+    '<button class="btn" data-close>닫기</button>');
 }
 function showEnding(){
   if(!S || !S.type || S !== ME) return;
@@ -1349,6 +1417,84 @@ function drawPet(t, g, opt){
   try{ drawPetLocal(t, g, opt, st, sp); } finally { g.restore(); }
 }
 // 발밑 가운데가 (0, 0)이에요
+
+const STYLE = {
+  nurse:{ hat:'nurse', hc:'#ffffff', body:'#ffb8cc', prop:'clip' },
+  pharmacist:{ hat:'glasses', body:'#ffffff', trim:'#9bd4f6', prop:'flask', pc:'#7fe6a0' },
+  vet:{ hat:'cap', hc:'#4f9d8a', hc2:'#2f6f5a', body:'#7fc4b0', prop:'clip' },
+  painter:{ hat:'beret', hc:'#e5484d', body:'#f4a3b5', prop:'brush', pc:'#4f8cf0' },
+  designer:{ hat:'glasses', body:'#b999e6', prop:'pen' },
+  photographer:{ hat:'cap', hc:'#3a4a7a', hc2:'#222f55', body:'#6b8e9b', prop:'camera' },
+  cartoonist:{ hat:'beret', hc:'#2a2a4e', body:'#f2c14e', prop:'pen' },
+  composer:{ hat:'none', body:'#2a2a4e', trim:'#ffffff', tie:'#e5484d', prop:'wand' },
+  actor:{ hat:'crown', hc:'#ffd23f', body:'#8a2f5f', prop:'mic' },
+  announcer:{ hat:'glasses', body:'#2f5f8a', tie:'#ffd23f', prop:'mic' },
+  youtuber:{ hat:'headset', body:'#e5484d', prop:'camera' },
+  programmer:{ hat:'glasses', body:'#444466', trim:'#6b6f90', prop:'laptop' },
+  astronaut:{ hat:'bubble', body:'#f0f0f8', trim:'#e5484d', prop:'rocket' },
+  engineer:{ hat:'helmet', hc:'#2f8a5f', hc2:'#1f6a45', body:'#f08a3c', prop:'wrench' },
+  architect:{ hat:'helmet', hc:'#ffd23f', hc2:'#c9971f', body:'#dfe6ff', prop:'roll' },
+  farmer:{ hat:'straw', body:'#4f6bb0', prop:'shovel' },
+  zookeeper:{ hat:'cap', hc:'#a8985a', hc2:'#7a6a3a', body:'#8a7a4a', prop:'bucket' },
+  hairdresser:{ hat:'bow', hc:'#ff7aa8', hc2:'#ffd23f', body:'#c9a6ff', prop:'scissors' },
+  barista:{ hat:'cap', hc:'#8a5a35', hc2:'#6b4326', body:'#a8703a', prop:'coffee' },
+  attendant:{ hat:'cap', hc:'#2f5f8a', hc2:'#1f3f5f', body:'#2f5f8a', tie:'#e5484d', prop:'case' },
+  diplomat:{ hat:'none', body:'#2a2a4e', trim:'#ffffff', tie:'#9a7bd1', prop:'case' },
+  lawyer:{ hat:'glasses', body:'#3a3a5a', tie:'#e5484d', prop:'case' },
+  judge:{ hat:'none', body:'#1a1a2e', trim:'#ffffff', prop:'gavel' },
+  reporter:{ hat:'cap', hc:'#8a5a35', hc2:'#6b4326', body:'#c0a060', prop:'clip' },
+  taekwondo:{ hat:'band', hc:'#222233', body:'#ffffff', belt:'#222233', prop:'none' },
+  magician:{ hat:'tophat', hc:'#222244', body:'#6b3fa0', tie:'#ff7aa8', prop:'wand' },
+  pilot:{ hat:'cap', hc:'#2b3a6a', hc2:'#1a2548', body:'#2b3a6a', trim:'#ffd23f', prop:'case' },
+  businessman:{ hat:'none', body:'#2a2a4e', trim:'#ffffff', tie:'#ffd23f', prop:'case' },
+  soldier:{ hat:'helmet', hc:'#5a6b3a', hc2:'#3f4b28', body:'#6b7a4a', prop:'flag' },
+  patissier:{ hat:'tall', hc:'#ffffff', body:'#ffd0dc', prop:'cake' }
+};
+function drawStyle(g, st, p){
+  const { w, h, kk, hx, hy, ey, ed, by, qx, qy } = p;
+  const c = st.hc || '#444466', c2 = st.hc2 || '#222244';
+  if(st.body){
+    rect(-w*.21, by - h*.06, w*.42, h*.22, st.body, g); rect(-w*.21, by - h*.06, w*.42, 1, st.trim || '#ffffff', g);
+    if(st.tie) rect(-1, by - h*.06, 2*kk, h*.15, st.tie, g);
+    if(st.belt) rect(-w*.21, by + h*.05, w*.42, 2*kk, st.belt, g);
+  }
+  switch(st.hat){
+    case 'nurse': rect(hx - 6*kk, hy - 4*kk, 12*kk, 5*kk, '#ffffff', g); rect(hx - 1, hy - 3.5*kk, 2, 4*kk, '#e5484d', g); rect(hx - 2*kk, hy - 2*kk, 4*kk, 1, '#e5484d', g); break;
+    case 'cap': rect(hx - 9*kk, hy - 3*kk, 18*kk, 5*kk, c, g); rect(hx - 10*kk, hy + 2*kk, 20*kk, 2, c2, g); break;
+    case 'tall': rect(hx - 6*kk, hy - 3*kk, 12*kk, 6*kk, c, g); ell(hx - 4*kk, hy - 5*kk, 4*kk, 3*kk, c, g); ell(hx + 4*kk, hy - 5*kk, 4*kk, 3*kk, c, g); ell(hx, hy - 7*kk, 5*kk, 3*kk, c, g); break;
+    case 'helmet': ell(hx, hy + 1*kk, 10*kk, 6*kk, c, g); rect(hx - 11*kk, hy + 4*kk, 22*kk, 2, c2, g); break;
+    case 'bubble': g.save(); g.globalAlpha = .45; ell(hx, hy + 4*kk, 13*kk, 11*kk, '#cfe9ff', g); g.restore(); ring(g, hx, hy + 4*kk, 12*kk, '#e8f1ff'); break;
+    case 'beret': ell(hx - 2*kk, hy - 1*kk, 10*kk, 4*kk, c, g); rect(hx - 3*kk, hy - 5*kk, 2*kk, 3*kk, c, g); break;
+    case 'band': rect(hx - w*.28, hy + 3*kk, w*.56, 3*kk, c, g); rect(hx + w*.22, hy + 5*kk, 3*kk, 5*kk, c, g); break;
+    case 'tophat': rect(hx - 5*kk, hy - 9*kk, 10*kk, 8*kk, c, g); rect(hx - 8*kk, hy - 1*kk, 16*kk, 2*kk, c, g); rect(hx - 5*kk, hy - 3*kk, 10*kk, 2, '#e5484d', g); break;
+    case 'bow': ell(hx + 6*kk, hy + 1*kk, 3*kk, 2*kk, c, g); ell(hx + 11*kk, hy + 1*kk, 3*kk, 2*kk, c, g); ell(hx + 8.5*kk, hy + 1*kk, 1.5*kk, 1.5*kk, c2, g); break;
+    case 'glasses': [-1, 1].forEach(sd => ring(g, hx + sd*ed, ey, 4*kk, INK)); rect(hx - ed + 4*kk, ey - 1, ed*2 - 8*kk, 1, INK, g); break;
+    case 'straw': ell(hx, hy + 2*kk, 14*kk, 3*kk, '#e8c36a', g); ell(hx, hy - 1*kk, 7*kk, 4*kk, '#f0d27d', g); rect(hx - 7*kk, hy + 1*kk, 14*kk, 2, '#e5484d', g); break;
+    case 'headset': rect(hx - 8*kk, hy + 1*kk, 16*kk, 2, '#444466', g); ell(hx - ed - 3*kk, ey + 3*kk, 3*kk, 4*kk, '#e5484d', g); ell(hx + ed + 3*kk, ey + 3*kk, 3*kk, 4*kk, '#e5484d', g); break;
+    case 'crown': rect(hx - 7*kk, hy - 1*kk, 14*kk, 4*kk, c, g); [-6, 0, 6].forEach(o => rect(hx + o*kk - 1, hy - 4*kk, 2*kk, 3*kk, c, g)); break;
+  }
+  switch(st.prop){
+    case 'clip': rect(qx - 5*kk, qy - 5*kk, 10*kk, 9*kk, '#c9a06b', g); rect(qx - 4*kk, qy - 4*kk, 8*kk, 7*kk, '#ffffff', g); rect(qx - 2*kk, qy - 2*kk, 4*kk, 1, '#8a8aa0', g); break;
+    case 'flask': rect(qx - 1.5*kk, qy - 7*kk, 3*kk, 4*kk, '#dfe6ff', g); ell(qx, qy - 1*kk, 4*kk, 4*kk, st.pc || '#7fe6a0', g); break;
+    case 'brush': rect(qx - 1, qy - 13*kk, 2, 15*kk, '#a8703a', g); ell(qx, qy - 14*kk, 2*kk, 3*kk, st.pc || '#e5484d', g); ell(qx - 7*kk, qy + 1*kk, 5*kk, 3.5*kk, '#e8c27a', g); rect(qx - 9*kk, qy, 2*kk, 2*kk, '#e5484d', g); break;
+    case 'pen': rect(qx - 1, qy - 12*kk, 2, 14*kk, '#2a2a4e', g); rect(qx - 1, qy + 2*kk, 2, 2*kk, '#ffd23f', g); break;
+    case 'camera': rect(qx - 6*kk, qy - 4*kk, 12*kk, 8*kk, '#444466', g); ell(qx, qy, 3*kk, 3*kk, '#9bb3e6', g); rect(qx - 5*kk, qy - 6*kk, 4*kk, 2*kk, '#444466', g); break;
+    case 'mic': rect(qx - 1, qy - 2*kk, 2, 10*kk, '#444466', g); ell(qx, qy - 4*kk, 3*kk, 3*kk, '#e5484d', g); break;
+    case 'laptop': rect(qx - 7*kk, qy - 5*kk, 14*kk, 9*kk, '#9aa0b5', g); rect(qx - 6*kk, qy - 4*kk, 12*kk, 7*kk, '#2f3140', g); rect(qx - 8*kk, qy + 4*kk, 16*kk, 2, '#7d869e', g); break;
+    case 'wand': rect(qx - 1, qy - 10*kk, 2, 13*kk, '#2a2a4e', g); rect(qx - 1, qy - 11*kk, 2, 3*kk, '#ffffff', g); pattern(PAT.star, qx + 2, qy - 14*kk, '#ffd23f', g); break;
+    case 'rocket': ell(qx, qy - 2*kk, 3*kk, 7*kk, '#ffffff', g); rect(qx - 3*kk, qy + 3*kk, 6*kk, 2*kk, '#e5484d', g); ell(qx, qy - 4*kk, 1.5*kk, 1.5*kk, '#4f8cf0', g); ell(qx, qy + 6*kk, 2*kk, 2*kk, '#ffd23f', g); break;
+    case 'wrench': rect(qx - 1, qy - 10*kk, 2, 13*kk, '#9aa0b5', g); ring(g, qx, qy - 11*kk, 3*kk, '#9aa0b5'); break;
+    case 'roll': rect(qx - 6*kk, qy - 2*kk, 12*kk, 5*kk, '#f4f0d8', g); ell(qx - 6*kk, qy, 2*kk, 3*kk, '#cfc8a0', g); rect(qx - 3*kk, qy - 1, 4*kk, 1, '#4f8cf0', g); break;
+    case 'shovel': rect(qx - 1, qy - 12*kk, 2, 14*kk, '#8a5a35', g); rect(qx - 3*kk, qy + 2*kk, 6*kk, 4*kk, '#9aa0b5', g); break;
+    case 'bucket': rect(qx - 4*kk, qy - 3*kk, 8*kk, 6*kk, '#4f8cf0', g); rect(qx - 3*kk, qy - 6*kk, 6*kk, 1, '#4f8cf0', g); ell(qx, qy - 3*kk, 4*kk, 1.5*kk, '#9bd4f6', g); break;
+    case 'scissors': lineTo(g, qx - 4*kk, qy - 8*kk, qx + 4*kk, qy + 2*kk, '#9aa0b5'); lineTo(g, qx + 4*kk, qy - 8*kk, qx - 4*kk, qy + 2*kk, '#9aa0b5'); ring(g, qx - 4*kk, qy + 3*kk, 2*kk, '#e5484d'); ring(g, qx + 4*kk, qy + 3*kk, 2*kk, '#e5484d'); break;
+    case 'coffee': rect(qx - 4*kk, qy - 3*kk, 8*kk, 7*kk, '#ffffff', g); rect(qx - 3*kk, qy - 2*kk, 6*kk, 2, '#8a5a35', g); ring(g, qx + 5*kk, qy, 2*kk, '#ffffff'); pattern(PAT.spark, qx - 1, qy - 8*kk, '#e0e0f0', g); break;
+    case 'case': rect(qx - 6*kk, qy - 3*kk, 12*kk, 8*kk, '#8a5a35', g); rect(qx - 2*kk, qy - 5*kk, 4*kk, 2*kk, '#6b4326', g); rect(qx - 6*kk, qy, 12*kk, 1, '#6b4326', g); break;
+    case 'gavel': rect(qx - 1, qy - 6*kk, 2, 10*kk, '#8a5a35', g); rect(qx - 5*kk, qy - 9*kk, 10*kk, 4*kk, '#6b4326', g); break;
+    case 'flag': rect(qx - 1, qy - 14*kk, 2, 16*kk, '#8a5a35', g); rect(qx + 1, qy - 14*kk, 9*kk, 6*kk, '#e5484d', g); break;
+    case 'cake': rect(qx - 5*kk, qy - 2*kk, 10*kk, 6*kk, '#ffd0dc', g); rect(qx - 5*kk, qy - 2*kk, 10*kk, 2, '#ffffff', g); ell(qx, qy - 4*kk, 1.5*kk, 1.5*kk, '#e5484d', g); break;
+  }
+}
 function drawPetLocal(t, g, opt, st, sp){
   const P = SPECIES[sp].pal;
   if(st === 'egg'){
@@ -1489,6 +1635,8 @@ function drawPetLocal(t, g, opt, st, sp){
   } else if(type === 'imp'){
     rect(hx - 4*kk, hy - 4*kk, 8*kk, 4*kk, '#ff7aa8', g); rect(hx - 2*kk, hy - 8*kk, 4*kk, 4*kk, '#ff7aa8', g); ell(hx, hy - 9*kk, 2*kk, 2*kk, '#ffd23f', g);
     ell(hx, ey + h*.20, 2*kk, 2*kk, '#e5484d', g); pattern(PAT.star, qx - 2, qy - 6*kk, '#ffd23f', g);
+  } else if(STYLE[type]){
+    drawStyle(g, STYLE[type], { w, h, kk, hx, hy, ey, ed, by, qx, qy });
   }
 
   // 기분과 몸 상태는 그림 위에 표시해요 (그림 표정은 그대로예요)
