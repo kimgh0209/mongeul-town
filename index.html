@@ -1151,6 +1151,20 @@ function openJobGuide(){
     JOB_GUIDE.map(([grp, list]) => '<p class="sub"><b>' + grp + '</b></p>' + list.map(([k, d]) => '<div class="opt" style="cursor:default"><div><b>' + escapeHtml(k) + '</b><small>' + escapeHtml(d) + '</small></div></div>').join('')).join('') +
     '<button class="btn" data-close>닫기</button>');
 }
+// 이 폰의 친구가 엄마·아빠 친구인지 한 번 물어봐요 (엄마·아빠 친구는 밤과 학교 시간에도 멈추지 않아요)
+let askedParent = false;
+function askParent(){
+  if(askedParent || !ME || ME.preview || ME.parent !== undefined) return;
+  askedParent = true;
+  if(fam && fam.owner && /엄마|아빠|어머니|아버지|엄니|아빵|맘|mom|dad/i.test(fam.owner)){ ME.parent = true; save(); pushDb(); return; }   // 이름만 봐도 알 수 있으면 바로 정해요
+  openSheet('<h2>이 친구는 누가 키우나요?</h2>' +
+    '<p class="ink">아이 친구는 밤 11시~아침 7시 반과 평일 낮 9시~오후 4시(학교)에는 시간이 멈춰요. 엄마·아빠 친구는 멈추지 않고 24시간 흘러요. 나중에 메뉴에서 바꿀 수 있어요.</p>' +
+    '<button class="btn" id="pKid">아이가 키워요</button>' +
+    '<button class="btn ghost" id="pAdult">엄마·아빠가 키워요</button>');
+  const done = v => { ME.parent = v; if(v && ME.nightSleep){ ME.nightSleep = false; ME.sleeping = false; } save(); pushDb(); closeSheet(); render(); };
+  $('#pKid').onclick = () => done(false);
+  $('#pAdult').onclick = () => done(true);
+}
 function showEnding(){
   if(!S || !S.type || S !== ME) return;
   const T = CAREERS[S.type] || CAREERS.plain;
@@ -2928,6 +2942,7 @@ setInterval(() => {
   tickAll(dt); render();
   if(activity && performance.now() - activity.t0 >= activity.dur) finishActivity();
   if(S === ME && ME.ended && !ME.endSeen && $('#backdrop').hidden) showEnding();
+  else if(S === ME && ME.parent === undefined && !ME.preview && $('#backdrop').hidden) askParent();
   if(now - lastSave > 5000){ save(false); lastSave = now; }
   if(cloudRef && ((dirty && now - lastPush > 3000) || now - lastPush > 90000)) pushDb();
   if(now - lastStrip > 5000) renderStrip();
