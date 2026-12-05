@@ -2137,7 +2137,7 @@ function joinPlace(k){
   if(k === 'soccer'){ pen.shots = 0; pen.goals = 0; pen.saves = 0; pen.st = null; pen.keeper = null; pen.ks = null; }
   const fr = FLR[k];
   myTarget = { tx:60 + Math.random()*(PW - 120), tf:fr[0] + Math.random()*(fr[1] - fr[0]) };
-  if(k === 'soccer') myTarget = { tx:180, tf:208 };
+  if(k === 'soccer') myTarget = { tx:180, tf:216 };
   posMap[myKey()] = { x:PW/2, fl:fr[1] - 4, face:1, moving:false, posedKey:'' };
   setPresence({ pet:myId, at:k, tx:myTarget.tx, tf:myTarget.tf, act:null, t0:null });
   setTab('plaza');
@@ -2348,7 +2348,7 @@ function drawEquip(g, t, gp, now){
   }
 }
 /* ---- 축구장 승부차기 ---- */
-const PEN = { L:{ x:146, y:104, kx:152, kr:-1.2, ko:'왼쪽' }, R:{ x:214, y:104, kx:208, kr:1.2, ko:'오른쪽' }, U:{ x:180, y:84, kx:180, kr:0, ko:'위' }, D:{ x:180, y:112, kx:180, kr:0, ko:'아래' } };
+const PEN = { L:{ x:146, y:104, kx:152, kr:-1.2, ko:'왼쪽', ro:'왼쪽으로' }, R:{ x:214, y:104, kx:208, kr:1.2, ko:'오른쪽', ro:'오른쪽으로' }, U:{ x:180, y:84, kx:180, kr:0, ko:'위', ro:'위로' }, D:{ x:180, y:112, kx:180, kr:0, ko:'아래', ro:'아래로' } };
 const pen = { keeper:null, ks:null, shots:0, goals:0, saves:0, st:null };
 function penKeepers(){
   const l = [];
@@ -2379,8 +2379,8 @@ function penShoot(dir){
 function penResult(){
   const st = pen.st; st.done = true;
   const saved = st.dir === st.save, who = pen.ks ? pen.ks.name : '골키퍼';
-  if(saved){ pen.saves++; plazaMsg = jp(who, '이', '가') + ' ' + PEN[st.save].ko + '으로 막았어요! 아쉬워요.'; }
-  else { pen.goals++; plazaMsg = '골!! 골키퍼는 ' + PEN[st.save].ko + '으로 몸을 날렸지만 ' + PEN[st.dir].ko + '으로 찼어요!'; for(let i = 0; i < 8; i++) pparts.push({ x:PEN[st.dir].x + (Math.random() - .5)*30, y:PEN[st.dir].y + (Math.random() - .5)*14, vy:-(10 + Math.random()*16), life:1.2 + Math.random()*.6, kind:i % 2 ? 'star' : 'heart' }); }
+  if(saved){ pen.saves++; plazaMsg = jp(who, '이', '가') + ' ' + PEN[st.save].ro + ' 막았어요! 아쉬워요.'; }
+  else { pen.goals++; plazaMsg = '골!! 골키퍼는 ' + PEN[st.save].ro + ' 몸을 날렸지만 ' + PEN[st.dir].ro + ' 찼어요!'; for(let i = 0; i < 8; i++) pparts.push({ x:PEN[st.dir].x + (Math.random() - .5)*30, y:PEN[st.dir].y + (Math.random() - .5)*14, vy:-(10 + Math.random()*16), life:1.2 + Math.random()*.6, kind:i % 2 ? 'star' : 'heart' }); }
   plazaUntil = performance.now() + 5000;
   if(ME && !ME.preview){
     ME.energy = clamp(ME.energy - eCost(ME, 2.5)); ME.joy = clamp(ME.joy + (saved ? 1.5 : 4)); addFat(ME, -.6);
