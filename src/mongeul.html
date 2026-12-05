@@ -38,6 +38,10 @@ h1{font-family:var(--font-display); font-weight:400; font-size:1.55rem; margin:0
 .sub{color:var(--muted); font-size:.85rem; margin:0}
 .chip{display:inline-flex; align-items:center; gap:4px; font-size:.78rem; font-weight:700; padding:2px 10px; border-radius:99px; background:var(--track); color:var(--ink); white-space:nowrap}
 .chip.coin{font-variant-numeric:tabular-nums}
+button.chip{appearance:none; border:0; cursor:pointer; font-family:inherit}
+.logrow{display:flex; justify-content:space-between; gap:10px; padding:3px 16px; font-size:.86rem}
+.logrow.zero{color:var(--muted)}
+.logrow b{font-variant-numeric:tabular-nums}
 .chip.coin i{width:12px; height:12px; border-radius:50%; background:var(--coin); display:inline-block; box-shadow:inset 0 0 0 2px rgba(0,0,0,.18)}
 .chip.bad{background:var(--warn); color:#fff}
 .gone{display:flex; flex-direction:column; gap:8px; background:var(--panel); border:2px solid var(--warn); border-radius:14px; padding:12px 14px}
@@ -186,6 +190,7 @@ input[type=text]{font:inherit; font-size:1.05rem; width:100%; padding:11px 14px;
       <span class="chip coin" id="coin" hidden><i></i><span id="coinN">0</span></span>
       <span class="chip" id="temperChip" hidden></span>
       <span class="chip" id="typeChip" hidden></span>
+      <button class="chip" id="logBtn" hidden>놀이 기록</button>
     </div>
   </header>
 
@@ -1153,6 +1158,36 @@ function openMenu(){
   };
 }
 const JOB_GUIDE = [["공부와 연구", [["대학교수", "지능이 아주 높아요"], ["사서", "도서관 알바를 3번 이상 하고 지능이 높아요"], ["의사", "과학을 가장 잘하고 예의가 아주 높아요"], ["과학자", "과학 점수가 가장 높아요"], ["작가", "국어를 가장 잘해요"], ["통역사", "영어를 가장 잘해요"], ["수학자", "수학을 가장 잘해요"], ["역사학자", "국사를 가장 잘해요"], ["약사", "과학과 손재주가 좋아요"], ["프로그래머", "수학이 높고 손재주가 있어요"], ["엔지니어", "수학과 손재주가 높아요"], ["건축가", "손재주, 미술, 수학이 모두 좋아요"]]], ["건강과 돌봄", [["간호사", "예의와 매력이 있고 병원에 가 본 경험이 있어요"], ["수의사", "과학과 매력이 높아요"], ["사육사", "매력, 예의, 체력이 모두 좋아요"]]], ["예술과 방송", [["화가", "미술 수업 점수가 높아요"], ["디자이너", "미술과 손재주가 높아요"], ["사진작가", "손재주, 매력, 미술이 좋아요"], ["만화가", "국어와 미술이 모두 높아요"], ["작곡가", "음악 수업 점수가 높아요"], ["가수", "매력과 공연 알바, 음악 점수가 높아요"], ["배우", "매력이 높고 국어를 잘해요"], ["아나운서", "매력, 국어, 예의가 높아요"], ["유튜버", "놀이를 아주 많이 하고 매력이 있어요"], ["마술사", "손재주, 매력, 지능이 두루 좋아요"]]], ["몸과 용기", [["소방관", "체력과 용기가 높아요"], ["경찰관", "용기와 예의가 높고 순찰이나 토벌을 해 봤어요"], ["군인", "체력, 용기, 예의가 모두 높아요"], ["토벌대원", "토벌 알바를 3번 이상 해요"], ["운동선수", "체육 점수와 체력이 높아요"], ["태권도 사범", "체력, 예의, 용기가 높아요"], ["우주비행사", "지능, 용기, 체력, 과학이 모두 높아요"], ["파일럿", "지능, 용기, 예의, 수학이 높아요"], ["여행 가이드", "용기가 높고 순찰을 많이 해요"]]], ["일상과 서비스", [["택배 기사", "체력이 높고 배달 알바를 많이 해요"], ["정원사", "잡초 뽑기를 많이 하고 손재주가 있어요"], ["농부", "잡초 뽑기를 많이 하고 체력이 좋아요"], ["제빵사", "빵집 알바를 아주 많이 해요"], ["요리사", "손재주가 높고 빵집 알바를 해 봤어요"], ["파티시에", "빵집 알바, 미술, 손재주가 좋아요"], ["카페 사장님", "빵집 알바를 하고 손재주와 매력이 있어요"], ["미용사", "손재주, 매력, 미술이 좋아요"], ["목수", "손재주가 아주 높아요"], ["승무원", "영어, 매력, 예의가 높아요"]]], ["말과 나라", [["선생님", "예의와 매력이 높아요"], ["변호사", "지능, 국어, 예의가 높아요"], ["판사", "예의, 지능, 국어, 국사가 아주 높아요"], ["기자", "국어와 용기가 있고 돌아다니기를 좋아해요"], ["외교관", "영어, 예의, 지능, 국사가 높아요"], ["사업가", "코인을 많이 모으고 지능과 매력이 있어요"]]], ["골고루 자란 경우", [["이장님", "예의가 높고 공부, 일, 놀이를 골고루 했어요"], ["회사원", "능력치가 아직 적고 이것저것 해 봤어요"]]], ["돌봄이 부족했을 때", [["개그맨", "실수가 많았지만 장난기가 넘쳐요"], ["공사장 일꾼", "수업을 거의 안 듣고 놀기만 했어요"], ["백수", "가출이나 실수가 많고 예의가 낮아요"]]]];
+const LOG_SPOTS = {
+  plaza:[['swing','그네'], ['seesaw','시소'], ['bar','철봉'], ['monkey','구름사다리'], ['rope','줄넘기'], ['stage','노래 무대']],
+  garden:[['bike','자전거'], ['kick','킥보드'], ['slide','공룡 미끄럼틀'], ['rope','줄넘기'], ['photo','포토존']],
+  pool:[['swim','수영'], ['dive','다이빙']],
+  living:[['tv','TV 보기'], ['switch','닌텐도']]
+};
+function fmtPlay(sec){
+  sec = Math.round(sec || 0);
+  if(sec < 5) return '0분';
+  if(sec < 60) return '1분 미만';
+  const m = Math.max(1, Math.round(sec/60));
+  return m < 60 ? m + '분' : Math.floor(m/60) + '시간' + (m % 60 ? ' ' + (m % 60) + '분' : '');
+}
+function openPlayLog(){
+  const p = S; if(!p || p.preview) return;
+  const L = p.plog || { p:{}, a:{}, t:{}, k:{ shots:0, goals:0 } }, tdy = L.td === todayKey() ? (L.t || {}) : {};
+  const total = Object.values(L.p || {}).reduce((a, b) => a + b, 0);
+  const top = PLACES.slice().sort((a, b) => ((L.p || {})[b.k] || 0) - ((L.p || {})[a.k] || 0))[0];
+  const best = Object.keys(L.a || {}).sort((a, b) => L.a[b] - L.a[a])[0];
+  const bestKo = best ? (() => { const [pl, ac] = best.split(':'); const e = (LOG_SPOTS[pl] || []).find(x => x[0] === ac); return e ? PLACES.find(x => x.k === pl).ko + ' ' + e[1] : ''; })() : '';
+  let html = '<h2>' + escapeHtml(p.name) + '의 놀이 기록</h2>' +
+    '<p class="ink">놀러가기에서 논 시간을 모두 합치면 <b>' + fmtPlay(total) + '</b>이에요.' + (total > 60 && top ? ' 가장 오래 논 곳은 ' + top.ko + (bestKo ? ', 가장 좋아하는 놀이는 ' + bestKo : '') + '이에요.' : ' 아직 많이 안 놀았어요.') + '</p>';
+  PLACES.forEach(pl => {
+    html += '<div class="opt" style="cursor:default"><div><b>' + pl.ko + '</b><small>지금까지 ' + fmtPlay((L.p || {})[pl.k]) + ' · 오늘 ' + fmtPlay(tdy[pl.k]) + '</small></div></div>';
+    (LOG_SPOTS[pl.k] || []).forEach(([ac, ko]) => { const v = (L.a || {})[pl.k + ':' + ac] || 0; html += '<div class="logrow' + (v < 5 ? ' zero' : '') + '"><span>' + ko + '</span><b>' + fmtPlay(v) + '</b></div>'; });
+    if(pl.k === 'soccer'){ const k = L.k || { shots:0, goals:0 }; html += '<div class="logrow' + (k.shots ? '' : ' zero') + '"><span>승부차기</span><b>' + k.shots + '번 차서 ' + k.goals + '골</b></div>'; }
+  });
+  html += '<p class="sub">기록은 놀러가기 화면을 보고 있는 시간만 쌓여요. 이 기록이 생긴 뒤부터 세요.</p><button class="btn" data-close>닫기</button>';
+  openSheet(html);
+}
 function openJobGuide(){
   openSheet('<h2>직업 도감</h2><p class="ink">어른이 되면 키운 방식에 따라 직업이 정해져요. 모두 ' + JOB_GUIDE.reduce((a, g) => a + g[1].length, 0) + '가지예요.</p>' +
     JOB_GUIDE.map(([grp, list]) => '<p class="sub"><b>' + grp + '</b></p>' + list.map(([k, d]) => '<div class="opt" style="cursor:default"><div><b>' + escapeHtml(k) + '</b><small>' + escapeHtml(d) + '</small></div></div>').join('')).join('') +
@@ -2378,6 +2413,7 @@ function penResult(){
   else { pen.goals++; plazaMsg = '골!! 골키퍼는 ' + PEN[st.save].ro + ' 몸을 날렸지만 ' + PEN[st.dir].ro + ' 찼어요!'; for(let i = 0; i < 8; i++) pparts.push({ x:PEN[st.dir].x + (Math.random() - .5)*30, y:PEN[st.dir].y + (Math.random() - .5)*14, vy:-(10 + Math.random()*16), life:1.2 + Math.random()*.6, kind:i % 2 ? 'star' : 'heart' }); }
   plazaUntil = performance.now() + 5000;
   if(ME && !ME.preview){
+    const L = ME.plog || (ME.plog = { p:{}, a:{}, t:{}, td:'', k:{ shots:0, goals:0 } }); L.k = L.k || { shots:0, goals:0 }; L.k.shots++; if(!saved) L.k.goals++;
     ME.energy = clamp(ME.energy - eCost(ME, 2.5)); ME.joy = clamp(ME.joy + (saved ? 1.5 : 4)); addFat(ME, -.6);
     if(ME.kickDate !== todayKey()){ ME.kickDate = todayKey(); ME.kickN = 0; ME.kickStr = 0; }
     ME.kickN++;
@@ -2743,6 +2779,13 @@ let prevFrame = 0;
 function frame(now){
   refit(cv, W, H);
   const t = (now - t0)/1000, dt = Math.min(.1, (now - (prevFrame || now))/1000); prevFrame = now;
+  if(place && ME && !ME.preview && !document.hidden && dt > 0){                          // 어디서 무엇을 얼마나 놀았는지 쌓아요
+    const L = ME.plog || (ME.plog = { p:{}, a:{}, t:{}, td:'', k:{ shots:0, goals:0 } });
+    if(L.td !== todayKey()){ L.td = todayKey(); L.t = {}; }
+    L.p[place] = (L.p[place] || 0) + dt; L.t[place] = (L.t[place] || 0) + dt;
+    const pp = posMap[myKey()];
+    if(myAct && pp && pp.posedKey){ const key = place + ':' + (myAct.act.indexOf('lane') === 0 ? 'swim' : myAct.act); L.a[key] = (L.a[key] || 0) + dt; }
+  }
   if(place && ME && !ME.preview){
     if(ME.gone) forceLeave('집을 나가서 놀이터에서도 없어졌어요.');
     else if(ME.hosp) forceLeave('병원에 입원해서 놀이터에서 돌아왔어요.');
@@ -2820,6 +2863,7 @@ function render(){
     b.classList.toggle('need', !!need[k] && !off);
   });
   $('#a-sleep span').textContent = sl ? '깨우기' : '재우기';
+  $('#logBtn').hidden = !!S.preview || S.stage === 'egg';
   { const tg = $('#sceneTag'), z = (!S.preview && S.stage !== 'egg') ? frozenFor(S, Date.now()) : null;
     let t = S.hosp ? '🏥 입원 중' : z === 'night' ? '🌙 강제취침 · 아침 7시 반에 일어나요' : z === 'school' ? '🏫 학교에 갔어요 · 오후 4시에 돌아와요' : '', cd = false, warn = false;
     if(!t && !S.preview && S.stage !== 'egg' && !S.parent){                          // 밤 9시 30분이 넘으면 강제취침까지 남은 시간이 나와요
@@ -2866,6 +2910,7 @@ $('#emotes').addEventListener('click', e => {
   else showEmote(id, kind);
 });
 $('#findBtn').addEventListener('click', findPet);
+$('#logBtn').addEventListener('click', openPlayLog);
 $('#places').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if(b) joinPlace(b.dataset.p); });
 $('#leaveBtn').addEventListener('click', leavePlace);
 $('#penalty').addEventListener('click', e => {
