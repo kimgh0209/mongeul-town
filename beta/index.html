@@ -1318,6 +1318,7 @@ function drawRoom(g, sleeping){
 }
 // 자는 모습: 작은 침대에서 이불을 덮고 자요
 function drawBedroom(t){
+  const g = ctx;
   drawPet(t, ctx, { x:157, floor:86, scale:.8, mood:'sleep', body:S, type:(S.stage === 'adult' ? S.type : null), noZ:true });
   rect(130, 74, 38, 16, '#f4a3b5', g); rect(130, 74, 38, 3, '#e48aa0', g); for(let i = 0; i < 5; i++) rect(134 + i*7, 80, 4, 2, '#f9c4d2', g);
   rect(124, 88, 62, 6, '#a8703a', g);
