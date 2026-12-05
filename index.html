@@ -77,7 +77,7 @@ h1{font-family:var(--font-display); font-weight:400; font-size:1.55rem; margin:0
 .viewing[hidden]{display:none}
 .viewing .btn{width:auto; padding:6px 12px; font-size:.95rem; flex:0 0 auto}
 .scene{position:relative; border-radius:18px; overflow:hidden; border:2px solid var(--line); background:#cfe3f7; line-height:0}
-.scene canvas{width:100%; height:auto; display:block; image-rendering:pixelated; image-rendering:crisp-edges; cursor:pointer}
+.scene canvas{width:100%; height:auto; display:block; image-rendering:auto; cursor:pointer}
 .scene canvas[hidden]{display:none}
 .labels{position:absolute; inset:0; pointer-events:none; line-height:1.2}
 .labels[hidden]{display:none}
@@ -1346,6 +1346,15 @@ function drawBedroom(t){
 
 /* ---------- 친구 그리기: 그림은 가족보드 치이카와 마을과 같은 그림이에요 ---------- */
 function hi(c){ const g = c.getContext('2d'); g.setTransform(2,0,0,2,0,0); return g; }
+// 방과 놀이터 그림은 폰 화면의 실제 점 수에 맞춰 크게 그려요 (작게 그려서 늘리면 가장자리가 깨져 보여요)
+function refit(c, lw, lh){
+  const g = c.getContext('2d'), r = c.getBoundingClientRect();
+  if(r.width > 10) c._cssW = r.width;
+  const dpr = Math.min(3, window.devicePixelRatio || 1), k = Math.max(2, Math.round((c._cssW || lw*2)*dpr/lw));
+  if(c.width !== lw*k || c.height !== lh*k){ c.width = lw*k; c.height = lh*k; }
+  g.setTransform(k, 0, 0, k, 0, 0);
+  return g;
+}
 /* ---------- 그림 불러오기 ----------
    게시 페이지와 한 장짜리 파일에서는 같이 들어 있는 그림을 쓰고,
    인터넷 주소로 열었을 때는 가족보드와 같은 곳에서 그림을 받아 배경을 지워서 써요. */
@@ -2416,6 +2425,7 @@ function drawPenalty(g, t){
   }
 }
 function drawPlaza(t, dt){
+  refit(pz, PW, PH);
   const now = Date.now();
   pctx.imageSmoothingEnabled = false; pctx.drawImage(BG[place] || bg, 0, 0);
   const gp = actGroups();
@@ -2745,6 +2755,7 @@ function drawActivity(t){
 
 let prevFrame = 0;
 function frame(now){
+  refit(cv, W, H);
   const t = (now - t0)/1000, dt = Math.min(.1, (now - (prevFrame || now))/1000); prevFrame = now;
   if(place && ME && !ME.preview){
     if(ME.gone) forceLeave('집을 나가서 놀이터에서도 없어졌어요.');
