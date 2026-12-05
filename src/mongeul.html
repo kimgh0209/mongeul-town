@@ -804,7 +804,7 @@ function act(k){
   else if(k === 'clean'){                              // 응가를 치우고 방을 쓸어요
     if(!S.poops.length) say('방이 깨끗해요!');
     else {
-      S.poops = []; S.clean = clamp(S.clean + 8); S.joy = clamp(S.joy + 2);
+      bump('sweep'); S.poops = []; S.clean = clamp(S.clean + 8); S.joy = clamp(S.joy + 2);
       startActivity('sweep', '쓱싹쓱싹! 방이 깨끗해졌어요.', 3);
     }
   }
@@ -815,14 +815,15 @@ function act(k){
   else if(asleep) say('쿨쿨 자는 중이에요. 먼저 깨워 주세요.');
   else if(k === 'bath'){                                // 몸을 씻겨요
     if(S.clean > 90) say('이미 깨끗해요!');
-    else { S.clean = clamp(S.clean + 55); S.joy = clamp(S.joy + 5); S.health = clamp(S.health + 2, 5, 100); startActivity('clean', '뽀득뽀득! 개운해요.', 3); }
+    else { bump('bath'); S.clean = clamp(S.clean + 55); S.joy = clamp(S.joy + 5); S.health = clamp(S.health + 2, 5, 100); startActivity('clean', '뽀득뽀득! 개운해요.', 3); }
   }
   else if(k === 'feed'){
     if(S.full >= 95) say('배불러요! 더 못 먹어요.');
-    else if(pay(COST.feed)){ S.full = clamp(S.full + 30); S.joy = clamp(S.joy + 3); S.digest++; addFat(S, S.full > 70 ? 2 : 1.2); startActivity('feed', '냠냠, 맛있어요!', 2.4); }
+    else if(pay(COST.feed)){ bump('feed'); S.full = clamp(S.full + 30); S.joy = clamp(S.joy + 3); S.digest++; addFat(S, S.full > 70 ? 2 : 1.2); startActivity('feed', '냠냠, 맛있어요!', 2.4); }
   }
   else if(k === 'snack'){
     if(pay(COST.snack)){
+      bump('snack');
       S.joy = clamp(S.joy + 18); S.full = clamp(S.full + 8); S.health = clamp(S.health - 2, 5, 100); S.digest++; addFat(S, S.full > 70 ? 3.5 : 2.5);
       startActivity('snack', S.joy > 90 ? '간식은 너무 좋아요! 그래도 많이 먹으면 배탈 나요.' : '달콤해요!', 2.4);
     }
@@ -888,7 +889,7 @@ function openShop(){
     if(S.energy >= 98){ closeSheet(); say('에너지가 가득해요. 지금은 안 먹어도 돼요.'); return; }
     if(S.coins < it.price){ closeSheet(); say('코인이 모자라요. 알바를 해 보세요!'); return; }
     if((S.shopN || 0) >= SHOP_DAY){ closeSheet(); say('오늘은 너무 많이 먹었어요. 내일 또 사요.'); return; }
-    S.coins -= it.price; S.shopN = (S.shopN || 0) + 1;
+    bump('shop:' + it.k); S.coins -= it.price; S.shopN = (S.shopN || 0) + 1;
     S.energy = clamp(S.energy + it.energy); S.full = clamp(S.full + it.full); S.joy = clamp(S.joy + it.joy);
     if(it.fat) addFat(S, it.fat);
     if(it.k === 'sausage') S.digest++;
@@ -958,7 +959,7 @@ function openGame(){
   const done = (txt) => {
     S.joy = clamp(S.joy + win*8); S.energy = clamp(S.energy - eCost(S, 12)); S.full = clamp(S.full - 8);
     addFat(S, -.5);
-    S.coins += win; S.nPlay = (S.nPlay || 0) + 1; S.playN = (S.playN || 0) + 1; S.playDate = todayKey();
+    bump('play'); S.coins += win; S.nPlay = (S.nPlay || 0) + 1; S.playN = (S.playN || 0) + 1; S.playDate = todayKey();
     if(win >= 4){ S.cha++; }
     openSheet(
       '<h2>' + (win >= 3 ? '신나게 놀았어요!' : '그래도 즐거웠어요') + '</h2>' +
@@ -991,7 +992,7 @@ function openLessons(){
     if(S.coins < LESSON_COST){ closeSheet(); say('코인이 부족해요.'); return; }
     S.coins -= LESSON_COST;
     const g = 2 + (S.joy >= 60 ? 1 : 0) + (Math.random() < .3 ? 1 : 0) + (SPECIES[S.species].aff === l.stat ? 1 : 0);
-    S[l.stat] += g; if(l.k === 'pe') addFat(S, -2); S.nStudy = (S.nStudy || 0) + 1; S.lastLesson = S.age;
+    bump('l:' + l.k); S[l.stat] += g; if(l.k === 'pe') addFat(S, -2); S.nStudy = (S.nStudy || 0) + 1; S.lastLesson = S.age;
     S.subj = S.subj || {}; S.subj[l.k] = (S.subj[l.k] || 0) + g;
     S.energy = clamp(S.energy - eCost(S, 18)); S.full = clamp(S.full - 8); S.joy = clamp(S.joy - 5);
     closeSheet();
@@ -1158,6 +1159,11 @@ function openMenu(){
   };
 }
 const JOB_GUIDE = [["공부와 연구", [["대학교수", "지능이 아주 높아요"], ["사서", "도서관 알바를 3번 이상 하고 지능이 높아요"], ["의사", "과학을 가장 잘하고 예의가 아주 높아요"], ["과학자", "과학 점수가 가장 높아요"], ["작가", "국어를 가장 잘해요"], ["통역사", "영어를 가장 잘해요"], ["수학자", "수학을 가장 잘해요"], ["역사학자", "국사를 가장 잘해요"], ["약사", "과학과 손재주가 좋아요"], ["프로그래머", "수학이 높고 손재주가 있어요"], ["엔지니어", "수학과 손재주가 높아요"], ["건축가", "손재주, 미술, 수학이 모두 좋아요"]]], ["건강과 돌봄", [["간호사", "예의와 매력이 있고 병원에 가 본 경험이 있어요"], ["수의사", "과학과 매력이 높아요"], ["사육사", "매력, 예의, 체력이 모두 좋아요"]]], ["예술과 방송", [["화가", "미술 수업 점수가 높아요"], ["디자이너", "미술과 손재주가 높아요"], ["사진작가", "손재주, 매력, 미술이 좋아요"], ["만화가", "국어와 미술이 모두 높아요"], ["작곡가", "음악 수업 점수가 높아요"], ["가수", "매력과 공연 알바, 음악 점수가 높아요"], ["배우", "매력이 높고 국어를 잘해요"], ["아나운서", "매력, 국어, 예의가 높아요"], ["유튜버", "놀이를 아주 많이 하고 매력이 있어요"], ["마술사", "손재주, 매력, 지능이 두루 좋아요"]]], ["몸과 용기", [["소방관", "체력과 용기가 높아요"], ["경찰관", "용기와 예의가 높고 순찰이나 토벌을 해 봤어요"], ["군인", "체력, 용기, 예의가 모두 높아요"], ["토벌대원", "토벌 알바를 3번 이상 해요"], ["운동선수", "체육 점수와 체력이 높아요"], ["태권도 사범", "체력, 예의, 용기가 높아요"], ["우주비행사", "지능, 용기, 체력, 과학이 모두 높아요"], ["파일럿", "지능, 용기, 예의, 수학이 높아요"], ["여행 가이드", "용기가 높고 순찰을 많이 해요"]]], ["일상과 서비스", [["택배 기사", "체력이 높고 배달 알바를 많이 해요"], ["정원사", "잡초 뽑기를 많이 하고 손재주가 있어요"], ["농부", "잡초 뽑기를 많이 하고 체력이 좋아요"], ["제빵사", "빵집 알바를 아주 많이 해요"], ["요리사", "손재주가 높고 빵집 알바를 해 봤어요"], ["파티시에", "빵집 알바, 미술, 손재주가 좋아요"], ["카페 사장님", "빵집 알바를 하고 손재주와 매력이 있어요"], ["미용사", "손재주, 매력, 미술이 좋아요"], ["목수", "손재주가 아주 높아요"], ["승무원", "영어, 매력, 예의가 높아요"]]], ["말과 나라", [["선생님", "예의와 매력이 높아요"], ["변호사", "지능, 국어, 예의가 높아요"], ["판사", "예의, 지능, 국어, 국사가 아주 높아요"], ["기자", "국어와 용기가 있고 돌아다니기를 좋아해요"], ["외교관", "영어, 예의, 지능, 국사가 높아요"], ["사업가", "코인을 많이 모으고 지능과 매력이 있어요"]]], ["골고루 자란 경우", [["이장님", "예의가 높고 공부, 일, 놀이를 골고루 했어요"], ["회사원", "능력치가 아직 적고 이것저것 해 봤어요"]]], ["돌봄이 부족했을 때", [["개그맨", "실수가 많았지만 장난기가 넘쳐요"], ["공사장 일꾼", "수업을 거의 안 듣고 놀기만 했어요"], ["백수", "가출이나 실수가 많고 예의가 낮아요"]]]];
+function bump(k, n = 1){                                           // 집에서 한 일의 횟수를 쌓아요
+  const p = S; if(!p || p.preview) return;
+  const L = p.plog || (p.plog = { p:{}, a:{}, t:{}, td:'', k:{ shots:0, goals:0 } });
+  L.r = L.r || {}; L.r[k] = (L.r[k] || 0) + n;
+}
 const LOG_SPOTS = {
   plaza:[['swing','그네'], ['seesaw','시소'], ['bar','철봉'], ['monkey','구름사다리'], ['rope','줄넘기'], ['stage','노래 무대']],
   garden:[['bike','자전거'], ['kick','킥보드'], ['slide','공룡 미끄럼틀'], ['rope','줄넘기'], ['photo','포토존']],
@@ -1185,7 +1191,16 @@ function openPlayLog(){
     (LOG_SPOTS[pl.k] || []).forEach(([ac, ko]) => { const v = (L.a || {})[pl.k + ':' + ac] || 0; html += '<div class="logrow' + (v < 5 ? ' zero' : '') + '"><span>' + ko + '</span><b>' + fmtPlay(v) + '</b></div>'; });
     if(pl.k === 'soccer'){ const k = L.k || { shots:0, goals:0 }; html += '<div class="logrow' + (k.shots ? '' : ' zero') + '"><span>승부차기</span><b>' + k.shots + '번 차서 ' + k.goals + '골</b></div>'; }
   });
-  html += '<p class="sub">기록은 놀러가기 화면을 보고 있는 시간만 쌓여요. 이 기록이 생긴 뒤부터 세요.</p><button class="btn" data-close>닫기</button>';
+  // 집에서 한 일
+  const R = L.r || {}, rr = (k, ko, n) => { n = n == null ? (R[k] || 0) : n; return '<div class="logrow' + (n ? '' : ' zero') + '"><span>' + ko + '</span><b>' + n + '번</b></div>'; };
+  html += '<div class="opt" style="cursor:default"><div><b>집에서 한 일</b><small>지금까지 한 횟수</small></div></div>' +
+    rr('feed', '밥 먹기') + rr('snack', '간식 먹기') + rr('bath', '씻기') + rr('sweep', '방청소') + rr('play', '놀기 게임', Math.max(p.nPlay || 0, R.play || 0)) + rr('hosp', '병원 가기', p.nHosp || 0);
+  const lessons = SUBJECTS.filter(l => R['l:' + l.k]);
+  html += '<div class="opt" style="cursor:default"><div><b>수업</b><small>모두 ' + (p.nStudy || 0) + '번</small></div></div>' + (lessons.length ? lessons.map(l => rr('l:' + l.k, l.ko)).join('') : '<div class="logrow zero"><span>과목별 횟수는 앞으로 쌓여요</span></div>');
+  const jobs = JOBS.filter(j => (p.jobs || {})[j.k]);
+  html += '<div class="opt" style="cursor:default"><div><b>알바</b><small>모두 ' + (p.nWork || 0) + '번</small></div></div>' + (jobs.length ? jobs.map(j => rr('j:' + j.k, j.ko, p.jobs[j.k])).join('') : '<div class="logrow zero"><span>아직 알바를 안 했어요</span></div>');
+  html += '<div class="opt" style="cursor:default"><div><b>상점에서 산 것</b><small>지금까지 산 개수</small></div></div>' + SHOP.map(it => rr('shop:' + it.k, it.ko, R['shop:' + it.k] || 0).replace('번</b>', '개</b>')).join('');
+  html += '<p class="sub">놀이 시간은 놀러가기 화면을 보고 있는 시간만 쌓여요. 알바, 놀기, 병원, 수업 전체 횟수는 처음부터 센 값이고 나머지는 이 기록이 생긴 뒤부터 세요.</p><button class="btn" data-close>닫기</button>';
   openSheet(html);
 }
 function openJobGuide(){
