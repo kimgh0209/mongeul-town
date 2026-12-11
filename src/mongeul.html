@@ -1313,8 +1313,137 @@ function statusOf(s){
   return ['잘 지내요', false];
 }
 
+
+// 자라는 단계마다 방 모습이 달라져요: 아기(아기방), 꼬마(분홍 방), 청소년(내 방), 어른(어른 방)
 function drawRoom(g, sleeping){
-  const nt = !!sleeping;
+  const st = (typeof S !== 'undefined' && S && S.stage) || 'child', nt = !!sleeping;
+  if(st === 'egg' || st === 'baby') roomBaby(g, nt);
+  else if(st === 'teen') roomTeen(g, nt);
+  else if(st === 'adult') roomAdult(g, nt);
+  else roomChild(g, nt);
+}
+const BED_LOOK = {
+  baby:{ blanket:'#ffe27a', trim:'#f2c14e', dot:'#fff3a8', frame:'#f2d2a0' },
+  child:{ blanket:'#f4a3b5', trim:'#e48aa0', dot:'#f9c4d2', frame:'#a8703a' },
+  teen:{ blanket:'#4f6bb0', trim:'#3a5090', dot:'#7f9bd8', frame:'#4a4f6a' },
+  adult:{ blanket:'#9aa0b5', trim:'#7d869e', dot:'#c4c8d8', frame:'#6b5340' }
+};
+const bedLook = () => BED_LOOK[(S && (S.stage === 'egg' ? 'baby' : S.stage)) || 'child'] || BED_LOOK.child;
+function floorAndWall(g, nt, c){
+  rect(0, 0, W, 94, nt ? c.wallN : c.wall, g);
+  g.fillStyle = nt ? c.stripeN : c.stripe; for(let x = 0; x < W; x += 16) g.fillRect(x, 0, 8, 94);
+  rect(0, 0, W, 4, c.crown, g); rect(0, 4, W, 1, c.crown2, g);
+  if(c.panel){ rect(0, 68, W, 26, nt ? c.panelN : c.panel, g); rect(0, 68, W, 2, c.panelTop, g); for(let x = 6; x < W; x += 22) rect(x, 72, 12, 17, nt ? c.boxN : c.box, g); }
+  rect(0, 94, W, H - 94, nt ? c.floorN : c.floor, g);
+  g.fillStyle = nt ? c.plankN : c.plank; for(let y = 104; y < H; y += 10) g.fillRect(0, y, W, 1);
+  for(let r = 0; r < 4; r++) for(let x = (r % 2)*20 + 10; x < W; x += 40) g.fillRect(x, 94 + r*10, 1, 10);
+  rect(0, 92, W, 3, '#fffaf3', g); rect(0, 95, W, 1, c.plank, g);
+}
+function roomWindow(g, nt, cur, curDark, style){
+  rect(66, 10, 58, 2, '#b8884f', g);
+  rect(74, 12, 42, 40, '#ffffff', g); rect(76, 14, 38, 36, nt ? '#25306b' : '#9fd8ff', g);
+  if(nt){ rect(98, 18, 7, 7, '#f4f1c8', g); rect(101, 17, 6, 6, '#25306b', g); [[80,22],[86,40],[108,34],[90,30]].forEach(([x, y]) => rect(x, y, 1, 1, '#ffffff', g)); }
+  else { ell(100, 24, 5, 5, '#ffe27a', g); rect(80, 34, 14, 3, '#ffffff', g); rect(83, 32, 8, 2, '#ffffff', g); rect(98, 40, 12, 3, '#ffffff', g); }
+  rect(94, 14, 2, 36, '#ffffff', g); rect(76, 31, 38, 2, '#ffffff', g);
+  if(style === 'blinds'){ for(let y = 14; y < 30; y += 3) rect(76, y, 38, 2, nt ? '#8a90b0' : '#e6e6f0', g); }
+  rect(72, 52, 46, 3, '#ffffff', g); rect(72, 55, 46, 1, '#d9c7b4', g);
+  const len = style === 'sheer' ? 56 : style === 'short' ? 24 : 40;
+  [[66, 12], [112, 12]].forEach(([x, y]) => { rect(x, y, 12, len, nt ? curDark : cur, g); for(let i = 0; i < 4; i++) rect(x + 2 + i*3, y, 1, len, nt ? '#00000022' : 'rgba(0,0,0,.10)', g); rect(x, y + len - 2, 12, 2, 'rgba(0,0,0,.15)', g); });
+}
+function roomClock(g){
+  const d = new Date(), hh = (d.getHours() % 12) + d.getMinutes()/60, mm = d.getMinutes() + d.getSeconds()/60, cx = 140, cy = 22;
+  ell(cx, cy, 11, 11, '#8a5a35', g); ell(cx, cy, 9.5, 9.5, '#fffdf6', g);
+  [[0,-8],[8,0],[0,8],[-8,0]].forEach(([dx, dy]) => rect(cx + dx - 0.5, cy + dy - 0.5, 1, 1, '#2a2a4e', g));
+  lineTo(g, cx, cy, cx + Math.sin(hh/12*6.283)*5, cy - Math.cos(hh/12*6.283)*5, '#2a2a4e');
+  lineTo(g, cx, cy, cx + Math.sin(mm/60*6.283)*7.5, cy - Math.cos(mm/60*6.283)*7.5, '#e5484d');
+  rect(cx - 1, cy - 1, 2, 2, '#2a2a4e', g);
+}
+/* ---- 아기방: 아기 침대, 모빌, 장난감 ---- */
+function roomBaby(g, nt){
+  floorAndWall(g, nt, { wall:'#fff6d6', wallN:'#ece0bc', stripe:'#ffeab0', stripeN:'#e2d3a4', crown:'#ffd6e0', crown2:'#f2b8c8', panel:'#ffe0ea', panelN:'#e8c8d2', panelTop:'#ffffff', box:'#ffd0de', boxN:'#e0b8c4', floor:'#f6dfae', floorN:'#dcc594', plank:'#e3c88c', plankN:'#c9ae78' });
+  // 깃발 장식
+  const fc = ['#ff9db0', '#ffd23f', '#6cc08a', '#4f8cf0', '#c9a6ff'];
+  for(let x = 0; x < W; x += 12){ const y = 5 + Math.round(2*Math.sin(x/30)); g.fillStyle = fc[(x/12) % 5 | 0]; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 9, y); g.lineTo(x + 4.5, y + 8); g.closePath(); g.fill(); }
+  lineTo(g, 0, 5, W, 5, '#b8884f');
+  roomWindow(g, nt, '#bfe8d0', '#8fb8a0', 'short');
+  roomClock(g);
+  // 벽 장식: 별, 구름
+  pattern(PAT.star, 34, 22, '#ffd23f', g); pattern(PAT.star, 48, 34, '#ffb0c8', g); ell(22, 40, 9, 4, '#ffffff', g); ell(30, 38, 6, 3, '#ffffff', g);
+  // 낮은 장난감 선반
+  rect(8, 74, 40, 20, '#f2d2a0', g); rect(8, 74, 40, 2, '#ffe9c8', g); rect(27, 76, 2, 18, '#d9b47a', g);
+  rect(11, 84, 6, 6, '#ff9db0', g); rect(18, 86, 6, 4, '#4f8cf0', g); ell(36, 87, 4, 4, '#ffd23f', g); rect(31, 82, 3, 8, '#6cc08a', g);
+  // 블록, 곰 인형, 흔들 목마
+  rect(54, 100, 8, 8, '#ff9db0', g); rect(63, 100, 8, 8, '#4f8cf0', g); rect(58, 92, 8, 8, '#ffd23f', g); pattern(['11111','10001','11111','10001','10001'], 59, 94, '#2a2a4e', g);
+  ell(108, 102, 6, 5, '#c0834a', g); ell(108, 96, 4, 4, '#c0834a', g); ell(105, 93, 2, 2, '#c0834a', g); ell(111, 93, 2, 2, '#c0834a', g); rect(107, 96, 1, 1, '#2a2a4e', g); rect(110, 96, 1, 1, '#2a2a4e', g);
+  ell(88, 100, 9, 5, '#f08a3c', g); rect(94, 90, 6, 9, '#f08a3c', g); ell(98, 90, 5, 4, '#f08a3c', g); rect(80, 104, 20, 2, '#a8703a', g);
+  // 놀이 매트
+  [[40, 112], [52, 112], [64, 112], [76, 112], [88, 112], [100, 112], [112, 112], [124, 112], [46, 120], [58, 120], [70, 120], [82, 120], [94, 120], [106, 120], [118, 120]].forEach(([x, y], i) => rect(x, y, 11, 8, ['#ff9db0', '#ffd23f', '#6cc08a', '#4f8cf0'][i % 4], g));
+  // 모빌과 아기 침대
+  lineTo(g, 168, 0, 168, 14, '#b8884f'); rect(158, 14, 22, 2, '#b8884f', g);
+  [[160, '#ffd23f'], [168, '#ff9db0'], [176, '#4f8cf0']].forEach(([x, c], i) => { lineTo(g, x, 16, x, 24 + i, '#8a8aa0'); ell(x, 26 + i, 3, 3, c, g); });
+  rect(124, 64, 3, 32, '#f2d2a0', g); rect(184, 60, 3, 36, '#f2d2a0', g);
+  for(let x = 128; x < 184; x += 6) rect(x, 66, 2, 24, '#f2d2a0', g);
+  rect(124, 64, 63, 3, '#e5c088', g); rect(124, 88, 63, 6, '#e5c088', g); rect(126, 94, 3, 4, '#c9a468', g); rect(182, 94, 3, 4, '#c9a468', g);
+  rect(128, 78, 54, 11, '#ffffff', g);
+  if(!nt){ rect(130, 79, 36, 10, '#ffe27a', g); for(let i = 0; i < 5; i++) rect(133 + i*7, 82, 3, 3, '#fff3a8', g); rect(130, 79, 36, 2, '#f2c14e', g); }
+  rect(168, 74, 12, 6, '#fffbe8', g);
+  ell(120, 66, 4, 4, 'rgba(255,240,160,.5)', g); rect(118, 64, 4, 4, '#fff3a8', g);                      // 취침등
+}
+/* ---- 청소년 방: 컴퓨터, 기타, 포스터, 조명 ---- */
+function roomTeen(g, nt){
+  floorAndWall(g, nt, { wall:'#d4def0', wallN:'#b8c2d8', stripe:'#c8d4ea', stripeN:'#aab6cf', crown:'#8d9cc4', crown2:'#6f7fa8', panel:'#7f8fb8', panelN:'#6a7899', panelTop:'#aab6dc', box:'#7384ae', boxN:'#5f6d8c', floor:'#b88a5e', floorN:'#9a7048', plank:'#9a7048', plankN:'#7e5a38' });
+  // 조명 줄
+  lineTo(g, 0, 7, W, 9, '#555a70'); for(let x = 4; x < W; x += 12){ const y = 7 + Math.round(x/W*2); ell(x, y + 2, 2, 2, ['#ffd23f', '#ff7aa8', '#6cc08a', '#4f8cf0'][(x/12) % 4 | 0], g); }
+  roomWindow(g, nt, '#5a6ba0', '#43507f', 'blinds');
+  roomClock(g);
+  // 포스터
+  rect(8, 18, 24, 32, '#2a2a4e', g); rect(10, 20, 20, 28, '#3a3a6a', g); pattern(PAT.star, 17, 26, '#ffd23f', g); rect(12, 38, 16, 2, '#ff7aa8', g); rect(12, 42, 10, 2, '#9bb3e6', g);
+  rect(36, 24, 20, 26, '#e5484d', g); ell(46, 36, 6, 6, '#ffffff', g); rect(44, 34, 4, 4, '#2a2a4e', g);
+  // 책상과 컴퓨터, 의자
+  rect(20, 76, 52, 4, '#6b5a4a', g); rect(20, 76, 52, 1, '#8a7560', g); rect(22, 80, 3, 14, '#4a4f6a', g); rect(67, 80, 3, 14, '#4a4f6a', g);
+  rect(32, 58, 28, 17, '#2f3140', g); rect(34, 60, 24, 12, nt ? '#1c2a58' : '#4f8cf0', g); rect(36, 62, 10, 1, '#cfe3ff', g); rect(36, 65, 16, 1, '#cfe3ff', g); rect(36, 68, 8, 1, '#7fe6a0', g); rect(44, 75, 4, 2, '#7d869e', g);
+  rect(33, 77, 22, 2, '#444466', g); rect(58, 77, 4, 2, '#e5484d', g); ell(30, 66, 3, 5, '#ffd23f', g);          // 키보드, 마우스, 헤드폰
+  rect(44, 86, 14, 10, '#e5484d', g); rect(46, 78, 10, 10, '#c0393f', g);                                        // 의자
+  // 기타, 축구공, 운동화, 빈백
+  rect(80, 60, 2, 28, '#8a5a35', g); ell(81, 88, 6, 8, '#d9784a', g); ell(81, 88, 2, 2, '#4a3020', g);
+  ell(116, 100, 6, 6, '#ffffff', g); rect(114, 97, 4, 4, '#2a2a4e', g); rect(111, 101, 3, 3, '#2a2a4e', g);
+  rect(126, 100, 9, 4, '#e5484d', g); rect(126, 102, 9, 2, '#ffffff', g);
+  ell(100, 100, 11, 6, '#7f9bd8', g); ell(100, 98, 8, 4, '#9bb3e6', g);
+  // 침대
+  rect(177, 54, 10, 42, '#4a4f6a', g); rect(177, 54, 10, 3, '#5f6585', g);
+  rect(124, 88, 62, 6, '#4a4f6a', g); rect(126, 94, 4, 4, '#2f3345', g); rect(180, 94, 4, 4, '#2f3345', g);
+  rect(126, 77, 52, 12, '#ffffff', g); rect(163, 69, 14, 8, '#e6ecff', g);
+  if(!nt){ rect(128, 77, 36, 12, '#4f6bb0', g); rect(128, 77, 36, 2, '#3a5090', g); for(let i = 0; i < 4; i++) rect(132 + i*8, 82, 5, 2, '#7f9bd8', g); }
+  // 러그
+  rect(30, 112, 132, 14, '#44527f', g); rect(32, 114, 128, 10, '#5a6ba0', g); for(let x = 36; x < 158; x += 12) rect(x, 117, 6, 4, '#aab6dc', g);
+}
+/* ---- 어른 방: 옷장, 큰 액자, 두 사람 침대 ---- */
+function roomAdult(g, nt){
+  floorAndWall(g, nt, { wall:'#efe6d8', wallN:'#d9cebf', stripe:'#eadfce', stripeN:'#d2c5b3', crown:'#d8c8b0', crown2:'#bfae94', panel:'#dccdb6', panelN:'#c4b49c', panelTop:'#f7f0e4', box:'#d2c2aa', boxN:'#bba990', floor:'#c9a06a', floorN:'#aa8250', plank:'#b4885a', plankN:'#92683c' });
+  roomWindow(g, nt, '#f6efe2', '#d8cdb8', 'sheer');
+  roomClock(g);
+  // 옷장
+  rect(6, 26, 40, 68, '#8a6b4a', g); rect(6, 26, 40, 3, '#a8855f', g); rect(8, 31, 17, 61, '#cfe3f0', g); rect(27, 31, 17, 61, '#a3815a', g); rect(25, 31, 2, 61, '#6b5238', g);
+  rect(10, 34, 4, 24, '#e8f4fb', g); rect(22, 58, 2, 6, '#c0a060', g); rect(28, 58, 2, 6, '#c0a060', g); rect(8, 92, 36, 3, '#6b5238', g);
+  // 큰 액자 (추상화)
+  rect(150, 10, 30, 30, '#8a6b4a', g); rect(152, 12, 26, 26, '#fffaf0', g); ell(161, 22, 7, 7, '#e5736f', g); rect(160, 28, 14, 7, '#4f8cf0', g); ell(172, 20, 3, 3, '#ffd23f', g);
+  // 책상, 노트북, 스탠드
+  rect(50, 76, 24, 3, '#8a6b4a', g); rect(52, 79, 3, 15, '#6b5238', g); rect(70, 79, 3, 15, '#6b5238', g);
+  rect(54, 68, 12, 8, '#9aa0b5', g); rect(55, 69, 10, 6, nt ? '#2f3140' : '#4f8cf0', g); rect(53, 76, 14, 1, '#7d869e', g);
+  rect(68, 70, 3, 6, '#ffffff', g); rect(68, 70, 3, 1, '#e5484d', g);
+  rect(52, 44, 22, 2, '#8a6b4a', g); [['#e5484d', 53], ['#4f8cf0', 57], ['#ffd23f', 61], ['#4fa05a', 65], ['#a86bd6', 69]].forEach(([c, x]) => rect(x, 36, 3, 8, c, g));
+  // 화분, 스탠드 조명
+  rect(80, 82, 10, 12, '#d9784a', g); ell(85, 74, 8, 8, '#4fa05a', g); ell(80, 80, 5, 4, '#6cc08a', g); ell(90, 78, 5, 4, '#6cc08a', g);
+  rect(120, 46, 2, 48, '#7d869e', g); rect(116, 94, 10, 2, '#7d869e', g); g.fillStyle = nt ? '#ffe9a0' : '#ffd23f'; g.beginPath(); g.moveTo(114, 46); g.lineTo(128, 46); g.lineTo(125, 36); g.lineTo(117, 36); g.closePath(); g.fill();
+  // 침대 (두 사람이 자는 큰 침대)
+  rect(174, 48, 13, 48, '#6b5340', g); rect(174, 48, 13, 3, '#8a6b4f', g);
+  rect(122, 88, 66, 6, '#6b5340', g); rect(124, 94, 4, 4, '#4a382a', g); rect(180, 94, 4, 4, '#4a382a', g);
+  rect(124, 76, 54, 13, '#ffffff', g); rect(158, 66, 15, 10, '#f4efe6', g); rect(142, 68, 14, 9, '#e8e0d2', g);
+  if(!nt){ rect(126, 76, 38, 13, '#9aa0b5', g); rect(126, 76, 38, 2, '#7d869e', g); rect(144, 76, 2, 13, '#c4c8d8', g); }
+  // 러그
+  ell(96, 118, 58, 10, '#c9b896', g); ell(96, 118, 50, 7, '#ddd0b2', g); ell(96, 118, 40, 5, '#c9b896', g);
+}
+function roomChild(g, nt){
   // 벽과 몰딩, 분홍 아랫벽
   rect(0, 0, W, 94, nt ? '#e6d7cc' : '#fdf0e3', g);
   g.fillStyle = nt ? '#dccbbf' : '#f8e3d0'; for(let x = 0; x < W; x += 16) g.fillRect(x, 0, 8, 94);
@@ -1375,8 +1504,9 @@ function drawRoom(g, sleeping){
 function drawBedroom(t){
   const g = ctx;
   drawPet(t, ctx, { x:157, floor:86, scale:.8, mood:'sleep', body:S, type:(S.stage === 'adult' ? S.type : null), noZ:true });
-  rect(130, 74, 38, 16, '#f4a3b5', g); rect(130, 74, 38, 3, '#e48aa0', g); for(let i = 0; i < 5; i++) rect(134 + i*7, 80, 4, 2, '#f9c4d2', g);
-  rect(124, 88, 62, 6, '#a8703a', g);
+  const bl = bedLook();
+  rect(130, 74, 38, 16, bl.blanket, g); rect(130, 74, 38, 3, bl.trim, g); for(let i = 0; i < 5; i++) rect(134 + i*7, 80, 4, 2, bl.dot, g);
+  rect(124, 88, 62, 6, bl.frame, g);
   const zz = md(t*10, 30);
   pattern(PAT.z, 150, 46 - zz*.6, '#dfe6ff'); pattern(PAT.z, 162, 34 - zz*.5, '#c0cbff'); pattern(PAT.z, 174, 22 - zz*.4, '#a9b6ff');
   ell(104, 56, 10, 6, 'rgba(255,230,140,.12)');
