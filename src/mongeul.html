@@ -775,7 +775,7 @@ const ICON = {
   shop:'<path d="M4 9l1-5h14l1 5M5 9v11h14V9M9 20v-6h6v6"/>'
 };
 const ACTS = [
-  ['feed','밥'],['snack','간식'],['play','놀기'],['lesson','수업'],['job','알바'],
+  ['feed','밥'],['snack','간식'],['play','가위바위보'],['lesson','수업'],['job','알바'],
   ['clean','방청소'],['bath','씻기'],['sleep','재우기'],['med','병원'],['scold','타이르기'],['shop','상점'],['menu','메뉴']
 ];
 function buildGrid(){
@@ -936,38 +936,40 @@ function playLeft(){
   if(S.playDate !== k){ S.playDate = k; S.playN = 0; }
   return Math.max(0, 5 - (S.playN || 0));
 }
+const HANDS = [['바위', '✊'], ['가위', '✌️'], ['보', '✋']];            // 0 바위, 1 가위, 2 보
 function openGame(){
   if(S.energy < 15){ say('너무 졸려서 놀 수 없어요.'); return; }
-  if(playLeft() <= 0){ say('오늘은 5번 다 놀았어요. 내일 또 놀아요! (놀러가기 탭의 놀이터는 계속 갈 수 있어요)', 5); return; }
-  let round = 0, win = 0;
+  if(playLeft() <= 0){ say('오늘은 가위바위보를 5번 다 했어요. 내일 또 해요! (놀러가기 탭의 놀이터는 계속 갈 수 있어요)', 5); return; }
+  let round = 0, win = 0, tie = 0, lose = 0;
   const draw = (res) => {
     openSheet(
-      '<h2>어느 쪽을 볼까요?</h2>' +
-      '<p>' + escapeHtml(jp(S.name,'이','가')) + ' 볼 방향을 맞혀 보세요. (' + (round+1) + '/5, 맞힌 수 ' + win + ')</p>' +
-      '<div class="result">' + (res || '&nbsp;') + '</div>' +
-      '<div class="row"><button class="btn ghost" data-g="L">왼쪽</button><button class="btn ghost" data-g="R">오른쪽</button></div>'
+      '<h2>가위바위보!</h2>' +
+      '<p>' + escapeHtml(jp(S.name,'이','가')) + ' 마을 친구와 가위바위보를 해요. 무엇을 낼까요? (' + (round + 1) + '/5판, 이긴 판 ' + win + ')</p>' +
+      '<div class="result" style="font-size:1.1rem">' + (res || '&nbsp;') + '</div>' +
+      '<div class="row">' + HANDS.map((h, i) => '<button class="btn ghost" data-g="' + i + '" style="font-size:1.6rem; line-height:1.3">' + h[1] + '<br><span style="font-size:.8rem">' + h[0] + '</span></button>').join('') + '</div>'
     );
     $('#sheet').querySelectorAll('[data-g]').forEach(b => b.onclick = () => {
-      const ans = Math.random() < .5 ? 'L' : 'R';
-      const ok = b.dataset.g === ans;
-      if(ok) win++;
+      const me = +b.dataset.g, you = Math.floor(Math.random()*3);
+      const r = me === you ? 0 : ((me - you + 3) % 3 === 2 ? 1 : -1);             // 바위(0)는 가위(1)를 이기고, 가위는 보(2)를, 보는 바위를 이겨요
+      if(r > 0) win++; else if(r < 0) lose++; else tie++;
       round++;
-      const txt = (ans === 'L' ? '왼쪽' : '오른쪽') + '을 봤어요. ' + (ok ? '맞았어요!' : '아쉬워요.');
+      const txt = escapeHtml(S.name) + ' ' + HANDS[me][1] + ' vs 마을 친구 ' + HANDS[you][1] + ' → ' + (r > 0 ? '이겼어요!' : r < 0 ? '졌어요…' : '비겼어요!');
       if(round >= 5) done(txt); else draw(txt);
     });
   };
   const done = (txt) => {
-    S.joy = clamp(S.joy + win*8); S.energy = clamp(S.energy - eCost(S, 12)); S.full = clamp(S.full - 8);
+    const joy = win*8 + tie*3;
+    S.joy = clamp(S.joy + joy); S.energy = clamp(S.energy - eCost(S, 12)); S.full = clamp(S.full - 8);
     addFat(S, -.5);
     bump('play'); S.coins += win; S.nPlay = (S.nPlay || 0) + 1; S.playN = (S.playN || 0) + 1; S.playDate = todayKey();
     if(win >= 4){ S.cha++; }
     openSheet(
-      '<h2>' + (win >= 3 ? '신나게 놀았어요!' : '그래도 즐거웠어요') + '</h2>' +
-      '<p class="ink">' + txt + ' 5번 중 ' + win + '번 맞혔어요. 기분 +' + (win*8) + ', 코인 +' + win + (win >= 4 ? ', 매력 +1' : '') + ' (오늘 놀기 ' + S.playN + '/5)</p>' +
+      '<h2>' + (win >= 3 ? '신나게 이겼어요!' : win >= 1 ? '재미있게 놀았어요' : '그래도 즐거웠어요') + '</h2>' +
+      '<p class="ink">' + txt + '<br>5판 중 ' + win + '번 이기고 ' + tie + '번 비기고 ' + lose + '번 졌어요. 기분 +' + joy + ', 코인 +' + win + (win >= 4 ? ', 매력 +1' : '') + ' (오늘 가위바위보 ' + S.playN + '/5)</p>' +
       '<button class="btn" data-close>닫기</button>'
     );
     burst(pet.x, FLOOR-30, win >= 3 ? 'heart' : 'spark', 5);
-    say(win >= 3 ? '또 놀아요!' : '다음엔 더 잘할게요.');
+    say(win >= 3 ? '또 하고 싶어요!' : '다음엔 이길 거예요.');
     save(); render();
   };
   draw();
@@ -1194,13 +1196,13 @@ function openPlayLog(){
   // 집에서 한 일
   const R = L.r || {}, rr = (k, ko, n) => { n = n == null ? (R[k] || 0) : n; return '<div class="logrow' + (n ? '' : ' zero') + '"><span>' + ko + '</span><b>' + n + '번</b></div>'; };
   html += '<div class="opt" style="cursor:default"><div><b>집에서 한 일</b><small>지금까지 한 횟수</small></div></div>' +
-    rr('feed', '밥 먹기') + rr('snack', '간식 먹기') + rr('bath', '씻기') + rr('sweep', '방청소') + rr('play', '놀기 게임', Math.max(p.nPlay || 0, R.play || 0)) + rr('hosp', '병원 가기', p.nHosp || 0);
+    rr('feed', '밥 먹기') + rr('snack', '간식 먹기') + rr('bath', '씻기') + rr('sweep', '방청소') + rr('play', '가위바위보', Math.max(p.nPlay || 0, R.play || 0)) + rr('hosp', '병원 가기', p.nHosp || 0);
   const lessons = SUBJECTS.filter(l => R['l:' + l.k]);
   html += '<div class="opt" style="cursor:default"><div><b>수업</b><small>모두 ' + (p.nStudy || 0) + '번</small></div></div>' + (lessons.length ? lessons.map(l => rr('l:' + l.k, l.ko)).join('') : '<div class="logrow zero"><span>과목별 횟수는 앞으로 쌓여요</span></div>');
   const jobs = JOBS.filter(j => (p.jobs || {})[j.k]);
   html += '<div class="opt" style="cursor:default"><div><b>알바</b><small>모두 ' + (p.nWork || 0) + '번</small></div></div>' + (jobs.length ? jobs.map(j => rr('j:' + j.k, j.ko, p.jobs[j.k])).join('') : '<div class="logrow zero"><span>아직 알바를 안 했어요</span></div>');
   html += '<div class="opt" style="cursor:default"><div><b>상점에서 산 것</b><small>지금까지 산 개수</small></div></div>' + SHOP.map(it => rr('shop:' + it.k, it.ko, R['shop:' + it.k] || 0).replace('번</b>', '개</b>')).join('');
-  html += '<p class="sub">놀이 시간은 놀러가기 화면을 보고 있는 시간만 쌓여요. 알바, 놀기, 병원, 수업 전체 횟수는 처음부터 센 값이고 나머지는 이 기록이 생긴 뒤부터 세요.</p><button class="btn" data-close>닫기</button>';
+  html += '<p class="sub">놀이 시간은 놀러가기 화면을 보고 있는 시간만 쌓여요. 알바, 가위바위보, 병원, 수업 전체 횟수는 처음부터 센 값이고 나머지는 이 기록이 생긴 뒤부터 세요.</p><button class="btn" data-close>닫기</button>';
   openSheet(html);
 }
 function openJobGuide(){
