@@ -676,6 +676,7 @@ function step(dt, away){
     }
     checkStage(); return;
   }
+  if(s.trip){ s.trip.left -= dt; s.full = clamp(s.full - dt*0.0008); if(s.trip.left <= 0) finishTrip(s); checkStage(); return; }
   const fz = frozenFor(s, simT);
   if(fz === 'night'){                                       // 밤에는 푹 자요: 배고픔, 똥, 기분 모두 그대로예요
     if(!s.nightSleep){ s.nightSleep = true; s.sleeping = true; }
@@ -770,6 +771,7 @@ function autoMsg(){
   if(S.stage === 'egg') return S.preview ? '새 친구를 기다리고 있어요.' : S.eggT > EGG_SEC*.9 ? '알에 금이 갔어요! 곧 나올 것 같아요.' : '알이 따뜻해요. 살짝 눌러 보세요.';
   if(S.gone) return jp(S.name,'이','가') + ' 쪽지를 남기고 집을 나갔어요. 찾으러 가 주세요.';
   if(S.hosp) return '병원에 입원 중이에요. 퇴원까지 ' + fmtDur(S.hosp.left) + ' 남았어요.';
+  if(S.trip) return TRIPS[S.trip.to].ko + ' 여행 중이에요! 돌아오기까지 ' + fmtDur(S.trip.left) + ' 남았어요.';
   { const z = frozenFor(S, Date.now()); if(z === 'night') return '쿨쿨… 강제취침 시간이에요. 아침 7시 반에 일어나요.'; if(z === 'school') return '학교에 갔어요. 오후 4시에 돌아와요.'; }
   if(S.sleeping) return '쿨쿨… 자고 있어요.';
   if(S.sick) return (illKo(S) ? illKo(S) + '에 걸렸어요. ' : '') + ((S.stage !== 'baby' && S.coins < COST.med) ? '몸이 안 좋아요. 약값이 모자라면 재워 주세요.' : '몸이 안 좋아요. 약을 주세요.');
@@ -836,6 +838,7 @@ function act(k){
   if(k === 'menu') return openMenu();
   if(S.stage === 'egg') return say('아직 알이에요. 조금만 기다려 주세요.');
   if(S.hosp) return say('병원에 입원 중이에요. 퇴원까지 ' + fmtDur(S.hosp.left) + ' 남았어요.');
+  if(S.trip) return say(TRIPS[S.trip.to].ko + ' 여행 중이에요. 돌아오기까지 ' + fmtDur(S.trip.left) + ' 남았어요.');
   { const z = frozenFor(S, Date.now()); if(z) return say(z === 'night' ? '강제취침 시간이에요. 아침 7시 반에 일어나요.' : '학교에 갔어요. 오후 4시에 돌아와요.'); }
   const asleep = S.sleeping;
   if(k === 'sleep'){
@@ -1343,6 +1346,62 @@ function openBank(){
   $('#sheet').querySelectorAll('[data-dep]').forEach(x => x.onclick = () => { const n = x.dataset.dep === 'all' ? p.coins : +x.dataset.dep; if(n < 1 || p.coins < n) return; p.coins -= n; p.bank = (p.bank || 0) + n; save(); render(); openBank(); });
   $('#sheet').querySelectorAll('[data-wd]').forEach(x => x.onclick = () => { const n = x.dataset.wd === 'all' ? (p.bank || 0) : +x.dataset.wd; if(n < 1 || (p.bank || 0) < n) return; p.bank -= n; p.coins += n; save(); render(); openBank(); });
 }
+/* ---- 집 사고팔기: 집값(시세)이 날마다 오르내려요 ---- */
+const HOUSE_BASE = [500, 1500, 6000, 20000];
+const houseMult = d => 1 + .16*Math.sin(d/9) + .07*Math.sin(d/3.3 + 1);
+const dayIdx = () => Math.floor(Date.now()/86400000);
+const marketPrice = (t, d) => Math.max(10, Math.round(HOUSE_BASE[t]*houseMult(d == null ? dayIdx() : d)/10)*10);
+function openHouseMarket(){
+  if(!ME || ME.preview || S !== ME || ME.stage !== 'adult') return;
+  const cur = ME.house || 0, today = dayIdx(), kids = (ME.kids || []).length;
+  const paid = ME.houseCost != null ? ME.houseCost : (cur === 0 ? HOUSE_BASE[0] : HOUSES[cur].price);
+  const sale = marketPrice(cur), fee = Math.round(sale*.03), tax = Math.max(0, Math.round((sale - paid)*.22)), proceeds = sale - fee - tax;
+  const arrow = t => { const d = marketPrice(t) - marketPrice(t, today - 1); return d > 0 ? '▲ 올랐어요' : d < 0 ? '▼ 내렸어요' : '비슷해요'; };
+  openSheet('<h2>집 사고팔기</h2><p class="ink">집값은 날마다 조금씩 오르내려요. 지금 집(' + HOUSES[cur].ko + ')을 팔면 <b>' + sale + '</b>코인 (중개수수료 3% ' + fee + '코인' + (tax ? ', 이익에 붙는 세금 22% ' + tax + '코인' : '') + ' → 손에 쥐는 돈 ' + proceeds + '코인). 산 값은 ' + paid + '코인이에요. 가진 코인 ' + ME.coins + '</p>' +
+    HOUSES.map((h, t) => {
+      if(t === cur) return '<div class="opt" style="cursor:default"><div><b>' + h.ko + ' (지금 사는 집)</b><small>시세 ' + marketPrice(t) + '코인 · ' + arrow(t) + '</small></div></div>';
+      const buy = marketPrice(t), need = buy - proceeds, cap = h.kids >= kids, enough = need <= ME.coins;
+      return '<button class="opt" data-ht="' + t + '"' + ((cap && enough) ? '' : ' disabled') + '><div><b>' + h.ko + '</b><small>시세 ' + buy + '코인 · ' + arrow(t) + ' · 아이 ' + h.kids + '명까지' + (cap ? '' : ' · 아이가 많아서 못 가요') + (enough ? '' : ' · 코인이 모자라요') + '</small></div><em>' + (need >= 0 ? '+' + need + '코인 내기' : -need + '코인 받기') + '</em></button>';
+    }).join('') + '<p class="sub">집을 사고팔 때마다 수수료가 있어요. 싸게 사서 비싸게 팔면 이익이 남지만 세금이 있어요.</p><button class="btn ghost" data-close>닫기</button>');
+  $('#sheet').querySelectorAll('[data-ht]').forEach(b => b.onclick = () => {
+    const t = +b.dataset.ht, buy = marketPrice(t), need = buy - proceeds;
+    if(need > ME.coins || HOUSES[t].kids < kids) return;
+    ME.coins -= need; ME.house = t; ME.houseCost = buy; ME.taxPaid = (ME.taxPaid || 0) + tax; save(); closeSheet(); render();
+    say((t > cur ? '더 큰 ' : '더 작은 ') + HOUSES[t].ko + '(으)로 이사했어요!' + (need < 0 ? ' 차액 ' + (-need) + '코인을 받았어요.' : ' 차액 ' + need + '코인을 냈어요.'), 8);
+  });
+}
+/* ---- 해외여행: 실제 시간으로 다녀와요 ---- */
+const TRIPS = {
+  japan:{ ko:'일본', cost:400, hours:1.5, gift:'후지산 마그넷', perk:'매력 +1, 기분 크게 올라요' },
+  hawaii:{ ko:'하와이', cost:800, hours:2, gift:'조개 목걸이', perk:'건강과 기분이 가득 차요' },
+  france:{ ko:'프랑스', cost:1200, hours:2.5, gift:'에펠탑 열쇠고리', perk:'미술 점수 +4, 손재주 +1' },
+  usa:{ ko:'미국', cost:1500, hours:3, gift:'자유의 여신상 인형', perk:'영어 점수 +4, 지능 +1' },
+  egypt:{ ko:'이집트', cost:2000, hours:3, gift:'피라미드 모형', perk:'국사 점수 +4, 지능 +1' },
+  australia:{ ko:'호주', cost:2500, hours:4, gift:'코알라 인형', perk:'용기 +2, 체력 +1' }
+};
+function openTravel(){
+  if(!ME || ME.preview || S !== ME || ME.stage !== 'adult') return;
+  if(ME.trip){ say(TRIPS[ME.trip.to].ko + ' 여행 중이에요. 돌아오기까지 ' + fmtDur(ME.trip.left) + ' 남았어요.'); return; }
+  const mult = ME.spouse ? 1.6 : 1, tr = ME.trips || {}, souv = ME.souvenirs || [];
+  openSheet('<h2>해외여행</h2><p class="ink">비행기를 타고 다녀오면 기분이 아주 좋아지고 능력치가 올라요. 다녀오는 시간 동안은 돌볼 수 없어요.' + (ME.spouse ? ' 짝꿍과 함께 가서 비용이 1.6배예요.' : '') + ' 가진 코인 ' + ME.coins + '</p>' +
+    Object.keys(TRIPS).map(k => { const T = TRIPS[k], c = Math.round(T.cost*mult); return '<button class="opt" data-tr="' + k + '"' + (ME.coins < c ? ' disabled' : '') + '><div><b>' + T.ko + (tr[k] ? ' (' + tr[k] + '번 다녀왔어요)' : '') + '</b><small>' + T.hours + '시간 · ' + T.perk + ' · 기념품 ' + T.gift + '</small></div><em>' + c + '코인</em></button>'; }).join('') +
+    (souv.length ? '<p class="sub"><b>기념품</b>: ' + souv.map(escapeHtml).join(', ') + '</p>' : '') + '<button class="btn ghost" data-close>닫기</button>');
+  $('#sheet').querySelectorAll('[data-tr]').forEach(b => b.onclick = () => {
+    const k = b.dataset.tr, T = TRIPS[k], c = Math.round(T.cost*mult); if(ME.coins < c) return;
+    ME.coins -= c; ME.trip = { to:k, left:T.hours*3600, total:T.hours*3600, together:!!ME.spouse }; ME.sleeping = false; save(); closeSheet(); render();
+    say(T.ko + '(으)로 떠나요! ' + T.hours + '시간 뒤에 돌아와요.', 7);
+  });
+}
+function finishTrip(s){
+  const k = s.trip.to, T = TRIPS[k]; s.trip = null;
+  s.joy = clamp(s.joy + 40); s.energy = Math.max(s.energy, 80); s.trips = s.trips || {}; s.trips[k] = (s.trips[k] || 0) + 1;
+  s.souvenirs = s.souvenirs || []; if(!s.souvenirs.includes(T.gift)) s.souvenirs.push(T.gift);
+  s.subj = s.subj || {};
+  if(k === 'japan') s.cha++; else if(k === 'hawaii'){ s.health = clamp(s.health + 30, 5, 100); s.joy = 100; }
+  else if(k === 'france'){ s.subj.art = (s.subj.art || 0) + 4; s.skill++; } else if(k === 'usa'){ s.subj.eng = (s.subj.eng || 0) + 4; s.int++; }
+  else if(k === 'egypt'){ s.subj.hist = (s.subj.hist || 0) + 4; s.int++; } else if(k === 'australia'){ s.brave += 2; s.str++; }
+  say(T.ko + ' 여행에서 돌아왔어요! 기념품 ' + T.gift + '을(를) 가져왔어요. ' + T.perk + '.', 8);
+}
 const MARRY_FEE = 100, BABY_FEE = 50, RETRAIN_FEE = 150, RETRAIN_NEED = 8;
 function drawCard(c, sp, job){
   const g = hi(c); g.fillStyle = '#f7e6d6'; g.fillRect(0, 0, 48, 56); g.fillStyle = '#e6c79b'; g.fillRect(0, 46, 48, 10);
@@ -1388,11 +1447,12 @@ function openHome(){
   }
   if(kids.length) h += kids.map((k, i) => '<div class="logrow"><span>' + escapeHtml(k.name) + ' (' + SPECIES[k.species].ko + ')</span><b>' + STAGE_KO[k.stage] + '</b></div>').join('') + '<p class="sub">위쪽 가족 목록에서 아이를 눌러 돌봐 주세요.</p>';
   const ht = ME.house || 0, nh = HOUSES[ht + 1], cr = ME.car || 0, nc = CARS[cr + 1], lg = ME.lotto;
-  h += '<p class="sub"><b>집</b>: ' + HOUSES[ht].ko + (nh ? ' → 다음 집은 ' + nh.ko + ' (' + nh.price + '코인, 아이 ' + nh.kids + '명까지)' : ' (가장 큰 집이에요)') + '</p>';
-  if(nh) h += '<button class="btn ghost" id="moveBtn"' + (ME.coins < nh.price ? ' disabled' : '') + '>' + jp(nh.ko, '으로', '로') + ' 이사 가기 (' + nh.price + '코인)</button>';
+  h += '<p class="sub"><b>집</b>: ' + HOUSES[ht].ko + ' · 아이 ' + HOUSES[ht].kids + '명까지 · 오늘 시세 ' + marketPrice(ht) + '코인</p>';
+  h += '<button class="btn ghost" id="marketBtn">집 사고팔기 (오늘 시세 ' + marketPrice(ht) + '코인)</button>';
   h += '<p class="sub"><b>자동차</b>: ' + (cr ? CARS[cr].ko : '없어요') + (nc ? ' → 다음 차는 ' + nc.ko + ' (' + nc.price + '코인)' : cr ? ' (가장 좋은 차예요)' : '') + '</p>';
   if(nc) h += '<button class="btn ghost" id="carBtn"' + (ME.coins < nc.price ? ' disabled' : '') + '>' + nc.ko + ' 사기 (' + nc.price + '코인)</button>';
   if(cr){ if(ME.driveDate !== todayKey()){ ME.driveDate = todayKey(); ME.driveN = 0; } h += '<button class="btn ghost" id="driveBtn"' + (ME.coins < 10 || ME.driveN >= 3 ? ' disabled' : '') + '>드라이브 가기 (10코인, 오늘 ' + ME.driveN + '/3)</button>'; }
+  h += '<button class="btn ghost" id="tripBtn">해외여행 가기' + ((ME.trips && Object.keys(ME.trips).length) ? ' (' + Object.keys(ME.trips).length + '곳 다녀옴)' : '') + '</button>';
   h += '<p class="sub"><b>저금</b>: ' + (ME.bank || 0) + '코인 · 지금까지 낸 세금 ' + (ME.taxPaid || 0) + '코인</p><button class="btn ghost" id="bankBtn">은행 가기 (저금, 이자)</button>';
   if(lg && lg.spent) h += '<p class="sub">복권: 지금까지 ' + lg.spent + '코인을 쓰고 ' + lg.won + '코인을 받았어요. 가장 큰 당첨금 ' + lg.best + '코인</p>';
   h += '<p class="sub"><b>직업 바꾸기</b>' + (rt ? ': ' + escapeHtml(jp(CAREERS[rt.to].ko, '이', '가')) + ' 되려고 공부하는 중 (수업 ' + rt.done + '/' + rt.need + ')' : ': 새로운 직업을 공부해서 바꿀 수 있어요 (학원비 ' + RETRAIN_FEE + '코인, 수업 ' + RETRAIN_NEED + '번)') + '</p>';
@@ -1404,6 +1464,8 @@ function openHome(){
   };
   if($('#goMatch')) $('#goMatch').onclick = openMatch;
   if($('#bankBtn')) $('#bankBtn').onclick = openBank;
+  if($('#marketBtn')) $('#marketBtn').onclick = openHouseMarket;
+  if($('#tripBtn')) $('#tripBtn').onclick = openTravel;
   if($('#moveBtn')) $('#moveBtn').onclick = () => {
     const n = HOUSES[(ME.house || 0) + 1]; if(!n || ME.coins < n.price) return;
     ME.coins -= n.price; ME.house = (ME.house || 0) + 1; save(); closeSheet(); render();
@@ -1534,6 +1596,7 @@ function statusOf(s){
   if(s.stage === 'egg') return ['알 품는 중', false];
   if(s.gone) return ['가출했어요', true];
   if(s.hosp) return ['입원 중', true];
+  if(s.trip) return ['여행 중', false];
   { const z = frozenFor(s, Date.now()); if(z === 'night') return ['강제취침 중', false]; if(z === 'school') return ['학교에 갔어요', false]; }
   if(s.sleeping) return ['자는 중', false];
   if(s.sick) return [illKo(s) || '아파요', true];
@@ -2708,6 +2771,7 @@ function joinPlace(k){
   if(!ME || ME.preview) return;
   if(ME.stage === 'egg'){ plazaMsg = '아직 알이라서 놀러 갈 수 없어요.'; plazaUntil = performance.now() + 3000; renderSay(); return; }
   { const z = frozenFor(ME, Date.now()); if(z){ plazaMsg = z === 'night' ? '밤에는 잠자는 시간이에요. 아침 7시 반 이후에 놀러 가요.' : '학교에 가 있는 시간(평일 오전 9시~오후 4시)에는 놀러 갈 수 없어요.'; plazaUntil = performance.now() + 4000; renderSay(); return; } }
+  if(ME.trip){ plazaMsg = '여행 중이라 놀러 갈 수 없어요.'; plazaUntil = performance.now() + 4000; renderSay(); return; }
   if(ME.hosp){ plazaMsg = '병원에 입원 중이라 놀러 갈 수 없어요.'; plazaUntil = performance.now() + 4000; renderSay(); return; }
   if(ME.sleeping){ plazaMsg = '지금은 자고 있어요. 깨운 뒤에 놀러 가요.'; plazaUntil = performance.now() + 3500; renderSay(); return; }
   if(ME.sick){ plazaMsg = (illKo(ME) ? illKo(ME) + '에 걸려서' : '아파서') + ' 놀러 갈 수 없어요. 전염병은 다른 친구에게 옮을 수 있어요. 약을 먹고 쉬어요.'; plazaUntil = performance.now() + 5000; renderSay(); return; }
@@ -3095,6 +3159,28 @@ function drawSchool(t){
   rect(46, 92, 8, 10, '#4f8cf0'); rect(47, 93, 6, 3, '#2f5fb0');
   if(Math.floor(t*2)%2 === 0) pattern(PAT.note, 60, 70, '#ffd23f');
 }
+function drawTrip(t){
+  const g = ctx, k = S.trip.to, p = 1 - S.trip.left/S.trip.total;
+  const sky = { japan:'#ffe3ee', hawaii:'#8fdcff', france:'#cfe6ff', usa:'#bfe0ff', egypt:'#ffe9b0', australia:'#b8e3ff' }[k];
+  rect(0, 0, W, H, sky);
+  rect(0, 98, W, 34, { japan:'#e8b89a', hawaii:'#f2dfa0', france:'#8fcf7a', usa:'#6cc08a', egypt:'#e8c47a', australia:'#c9704a' }[k]);
+  if(k === 'japan'){ g.fillStyle = '#7d8bb0'; g.beginPath(); g.moveTo(40, 98); g.lineTo(90, 30); g.lineTo(140, 98); g.closePath(); g.fill(); g.fillStyle = '#ffffff'; g.beginPath(); g.moveTo(78, 46); g.lineTo(90, 30); g.lineTo(102, 46); g.lineTo(96, 50); g.lineTo(90, 44); g.lineTo(84, 50); g.closePath(); g.fill();
+    [[20, 80], [150, 84], [168, 76]].forEach(([x, y]) => { rect(x, y, 3, 20, '#8a5a35'); ell(x + 1, y - 4, 12, 10, '#ffb0c8'); ell(x - 4, y, 7, 6, '#ff9db8'); });
+    rect(108, 70, 3, 28, '#e5484d'); rect(128, 70, 3, 28, '#e5484d'); rect(104, 66, 31, 4, '#e5484d'); rect(108, 74, 23, 2, '#b8322f'); }
+  else if(k === 'hawaii'){ ell(160, 28, 12, 12, '#ffe27a'); rect(0, 74, W, 24, '#3aa0e0'); for(let i = 0; i < 6; i++) rect(md(i*36 + t*14, 200) - 8, 80 + (i % 3)*6, 14, 2, '#ffffff');
+    rect(30, 52, 5, 46, '#8a5a35'); [[-14,-4],[-8,-12],[0,-14],[8,-10],[14,-2]].forEach(([dx, dy]) => lineTo(g, 32, 52, 32 + dx*1.6, 52 + dy, '#4fa05a')); ell(32, 52, 4, 3, '#4fa05a'); }
+  else if(k === 'france'){ g.fillStyle = '#4a4f6a'; g.beginPath(); g.moveTo(70, 98); g.lineTo(88, 34); g.lineTo(92, 34); g.lineTo(110, 98); g.closePath(); g.fill(); rect(78, 70, 24, 3, '#6b6f90'); rect(82, 52, 16, 3, '#6b6f90'); rect(88, 24, 4, 12, '#4a4f6a'); g.fillStyle = sky; g.beginPath(); g.moveTo(80, 98); g.lineTo(90, 74); g.lineTo(100, 98); g.closePath(); g.fill();
+    [[20, 78], [150, 82]].forEach(([x, y]) => { rect(x, y, 4, 18, '#8a5a35'); ell(x + 2, y - 4, 10, 9, '#4fa05a'); }); }
+  else if(k === 'usa'){ rect(0, 80, W, 26, '#3aa0e0'); rect(78, 62, 24, 20, '#b8b2a0'); rect(82, 50, 16, 14, '#6cc0a0'); ell(90, 44, 6, 6, '#6cc0a0'); rect(94, 22, 3, 22, '#6cc0a0'); ell(95, 20, 4, 4, '#ffd23f'); lineTo(g, 86, 40, 80, 34, '#6cc0a0'); lineTo(g, 94, 36, 100, 30, '#6cc0a0'); }
+  else if(k === 'egypt'){ ell(160, 26, 12, 12, '#ffcc66'); g.fillStyle = '#d9a845'; g.beginPath(); g.moveTo(30, 98); g.lineTo(80, 40); g.lineTo(130, 98); g.closePath(); g.fill(); g.fillStyle = '#c0902f'; g.beginPath(); g.moveTo(80, 40); g.lineTo(130, 98); g.lineTo(80, 98); g.closePath(); g.fill(); g.fillStyle = '#d9a845'; g.beginPath(); g.moveTo(110, 98); g.lineTo(140, 66); g.lineTo(172, 98); g.closePath(); g.fill(); }
+  else if(k === 'australia'){ g.fillStyle = '#ffffff'; [[70, 98, 20], [90, 98, 16], [108, 98, 12]].forEach(([x, y, r]) => { g.beginPath(); g.moveTo(x - r, y); g.quadraticCurveTo(x - r, y - r*2, x + r/2, y - r*1.2); g.lineTo(x + r/2, y); g.closePath(); g.fill(); }); rect(60, 96, 70, 4, '#cfd6e6'); rect(0, 100, W, 8, '#3aa0e0'); }
+  // 비행기가 지나가요
+  const px = md(t*20, 260) - 40; rect(px, 14, 22, 5, '#ffffff'); rect(px + 6, 10, 8, 4, '#cfd6e6'); rect(px + 16, 12, 6, 3, '#e5484d'); rect(px + 2, 19, 10, 2, '#cfd6e6');
+  actPet(t*3, { x:76, floor:116, scale:.9, mood:'happy' });
+  if(S.trip.together && S.spouse) drawPet(t*3, ctx, { x:118, floor:116, scale:.9, stage:'adult', species:S.spouse.species, type:S.spouse.job, mood:'happy', noZ:true });
+  rect(48, 106, 10, 9, '#a8703a'); rect(51, 103, 4, 3, '#6b4326'); pattern(PAT.heart, 52, 108, '#ff7a96');
+  rect(6, 6, 64, 14, 'rgba(255,255,255,.85)'); rect(8, 8, Math.round(60*p), 4, '#4f8cf0'); rect(8, 14, 60, 4, '#e8eefc'); rect(8, 14, Math.round(60*p), 4, '#4f8cf0');
+}
 function drawWard(t, sk){
   const g = ctx;
   rect(0, 0, W, H, '#e6f4ee'); rect(0, 104, W, 28, '#cfe0d8'); rect(0, 104, W, 2, '#b8cfc4');
@@ -3350,6 +3436,7 @@ function frame(now){
   if(place && ME && !ME.preview){
     if(ME.gone) forceLeave('집을 나가서 놀이터에서도 없어졌어요.');
     else if(ME.hosp) forceLeave('병원에 입원해서 놀이터에서 돌아왔어요.');
+    else if(ME.trip) forceLeave('여행을 떠나서 놀이터에서 돌아왔어요.');
     else if(frozenFor(ME, Date.now())) forceLeave(frozenFor(ME, Date.now()) === 'night' ? '밤이 되어서 집으로 돌아와 잠들었어요.' : '학교 갈 시간이라 놀이터에서 돌아왔어요.');
     else if(ME.sleeping) forceLeave(jp(ME.name,'이','가') + ' 졸려서 집으로 돌아와 잠들었어요.');
     else if(ME.sick) forceLeave((illKo(ME) ? illKo(ME) + '에 걸려서 ' : '아파서 ') + '집으로 돌아왔어요. 전염병은 옮을 수 있어서 쉬어야 해요.');
@@ -3365,6 +3452,8 @@ function frame(now){
     }
   } else if(S && activity && S === ME){
     drawActivity(t);
+  } else if(S && S.trip){
+    drawTrip(t);
   } else if(S && !S.hosp && S.stage !== 'egg' && !S.gone && !S.preview && frozenFor(S, Date.now()) === 'school'){
     drawSchool(t);
   } else if(S && S.hosp){
@@ -3420,14 +3509,14 @@ function render(){
     if(k === 'menu') off = other || S.preview;
     if(!egg && sl && ['feed','snack','play','lesson','job','scold','bath','shop'].includes(k)) off = true;
     if(activity) off = true;
-    if((S.gone || S.hosp || frozenFor(S, Date.now())) && k !== 'menu') off = true;
+    if((S.gone || S.hosp || S.trip || frozenFor(S, Date.now())) && k !== 'menu') off = true;
     b.disabled = off;
     b.classList.toggle('need', !!need[k] && !off);
   });
   $('#a-sleep span').textContent = sl ? '깨우기' : '재우기';
   $('#logBtn').hidden = !!S.preview || S.stage === 'egg';
   { const tg = $('#sceneTag'), z = (!S.preview && S.stage !== 'egg') ? frozenFor(S, Date.now()) : null;
-    let t = S.hosp ? '🏥 입원 중' : z === 'night' ? '🌙 강제취침 · 아침 7시 반에 일어나요' : z === 'school' ? '🏫 학교에 갔어요 · 오후 4시에 돌아와요' : '', cd = false, warn = false;
+    let t = S.trip ? '✈️ ' + TRIPS[S.trip.to].ko + ' 여행 중' : S.hosp ? '🏥 입원 중' : z === 'night' ? '🌙 강제취침 · 아침 7시 반에 일어나요' : z === 'school' ? '🏫 학교에 갔어요 · 오후 4시에 돌아와요' : '', cd = false, warn = false;
     if(!t && !S.preview && S.stage !== 'egg' && !S.parent){                          // 밤 9시 30분이 넘으면 강제취침까지 남은 시간이 나와요
       const nw = new Date(), left = 23*3600 - (nw.getHours()*3600 + nw.getMinutes()*60 + nw.getSeconds());
       if(left > 0 && left <= 90*60){ cd = true; warn = left <= 10*60; t = '🌙 강제취침까지 ' + (left >= 3600 ? Math.floor(left/3600) + '시간 ' + Math.floor((left % 3600)/60) + '분' : Math.floor(left/60) + '분 ' + (left % 60) + '초'); }
