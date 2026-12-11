@@ -3558,6 +3558,11 @@ cv.addEventListener('pointerdown', e => {
   const i = S.poops.findIndex(px => Math.abs(px - x) < 9 && y > FLOOR - 2);
   if(i >= 0){ S.poops.splice(i, 1); S.clean = clamp(S.clean + 6); burst(x, y - 6, 'spark', 3); say('치웠어요!'); save(); render(); return; }
   if(S.stage === 'egg'){ S.eggT += 8; anim.wobble = Math.random(); say('알이 꿈틀했어요!'); render(); return; }
+  if(S.stage === 'adult' && (S.souvenirs || []).length && x >= 130 && x <= 176 && y >= 42 && y <= 62){          // 선반의 기념품을 누르면 이름이 나와요
+    const owned = Object.keys(TRIPS).filter(k => S.souvenirs.includes(TRIPS[k].gift)), idx = Math.floor((x - 133)/7);
+    const k = owned[Math.max(0, Math.min(owned.length - 1, idx))];
+    if(k){ const n = (S.trips && S.trips[k]) || 1; say(TRIPS[k].gift + ': ' + TRIPS[k].ko + ' 여행에서 가져온 기념품이에요. (' + TRIPS[k].ko + ' ' + n + '번 다녀왔어요)', 4); return; }
+  }
   if(Math.abs(x - pet.x) < 30 && y > 40 && y < FLOOR + 6){
     if(S.sleeping){ say('쿨쿨… (깨우지 말아요)'); return; }
     S.joy = clamp(S.joy + 2); anim.happy = 1.2; burst(pet.x, FLOOR - 36, 'heart', 2);
