@@ -1289,12 +1289,12 @@ function openMatch(){
   $('#matchAgain').onclick = () => { if(ME.coins >= 20){ ME.coins -= 20; ME.matchSeed = 1 + Math.floor(Math.random()*1e6); save(); render(); openMatch(); } };
 }
 function marryAsk(c){
-  openSheet('<h2>' + escapeHtml(c.name) + '와(과) 결혼할까요?</h2><p class="ink">' + SPECIES[c.species].ko + ' · ' + escapeHtml(CAREERS[c.job].ko) + ' · ' + escapeHtml(c.trait) + '<br>결혼하면 더 큰 집에서 함께 살아요. 짝꿍의 일 덕분에 월급이 늘고, 성격에 맞는 도움도 받아요. 비용 ' + MARRY_FEE + '코인이에요.</p>' +
+  openSheet('<h2>' + escapeHtml(jp(c.name, '과', '와')) + ' 결혼할까요?</h2><p class="ink">' + SPECIES[c.species].ko + ' · ' + escapeHtml(CAREERS[c.job].ko) + ' · ' + escapeHtml(c.trait) + '<br>결혼하면 더 큰 집에서 함께 살아요. 짝꿍의 일 덕분에 월급이 늘고, 성격에 맞는 도움도 받아요. 비용 ' + MARRY_FEE + '코인이에요.</p>' +
     '<button class="btn" id="marryYes">결혼하기</button><button class="btn ghost" id="marryBack">다시 고르기</button>');
   $('#marryYes').onclick = () => {
     if(ME.coins < MARRY_FEE){ closeSheet(); say('코인이 모자라요.'); return; }
     ME.coins -= MARRY_FEE; ME.spouse = { name:c.name, species:c.species, job:c.job, trait:c.trait, bio:c.bio }; ME.marriedAt = Date.now(); ME.kids = ME.kids || [];
-    save(); closeSheet(); render(); renderStrip(); say('결혼했어요! ' + c.name + '와(과) 더 큰 집에서 함께 살아요.', 7);
+    save(); closeSheet(); render(); renderStrip(); say('결혼했어요! ' + jp(c.name, '과', '와') + ' 더 큰 집에서 함께 살아요.', 7);
   };
   $('#marryBack').onclick = openMatch;
 }
@@ -1314,7 +1314,7 @@ function openHome(){
     h += '<p class="ink">아직 혼자 살아요. 결혼 중개소에서 마음에 드는 짝꿍을 만날 수 있어요. 하루 월급 ' + inc + '코인</p><button class="btn" id="goMatch">결혼 중개소 가기</button>';
   }
   if(kids.length) h += kids.map((k, i) => '<div class="logrow"><span>' + escapeHtml(k.name) + ' (' + SPECIES[k.species].ko + ')</span><b>' + STAGE_KO[k.stage] + '</b></div>').join('') + '<p class="sub">위쪽 가족 목록에서 아이를 눌러 돌봐 주세요.</p>';
-  h += '<p class="sub"><b>직업 바꾸기</b>' + (rt ? ': ' + escapeHtml(CAREERS[rt.to].ko) + '이(가) 되려고 공부하는 중 (수업 ' + rt.done + '/' + rt.need + ')' : ': 새로운 직업을 공부해서 바꿀 수 있어요 (학원비 ' + RETRAIN_FEE + '코인, 수업 ' + RETRAIN_NEED + '번)') + '</p>';
+  h += '<p class="sub"><b>직업 바꾸기</b>' + (rt ? ': ' + escapeHtml(jp(CAREERS[rt.to].ko, '이', '가')) + ' 되려고 공부하는 중 (수업 ' + rt.done + '/' + rt.need + ')' : ': 새로운 직업을 공부해서 바꿀 수 있어요 (학원비 ' + RETRAIN_FEE + '코인, 수업 ' + RETRAIN_NEED + '번)') + '</p>';
   h += '<button class="btn ghost" id="retrainBtn">' + (rt ? '공부 그만두기' : '직업 바꾸기') + '</button><button class="btn ghost" data-close>닫기</button>';
   openSheet(h);
   if(sp && $('#spCv')) drawCard($('#spCv'), sp.species, sp.job);
@@ -1332,13 +1332,13 @@ function openRetrain(){
   $('#sheet').querySelectorAll('[data-rt]').forEach(b => b.onclick = () => {
     if(ME.coins < RETRAIN_FEE) return;
     ME.coins -= RETRAIN_FEE; ME.retrain = { to:b.dataset.rt, need:RETRAIN_NEED, done:0 }; save(); closeSheet(); render();
-    say(CAREERS[b.dataset.rt].ko + '이(가) 되기 위해 공부를 시작했어요! 수업을 ' + RETRAIN_NEED + '번 들어요.', 7);
+    say(jp(CAREERS[b.dataset.rt].ko, '이', '가') + ' 되기 위해 공부를 시작했어요! 수업을 ' + RETRAIN_NEED + '번 들어요.', 7);
   });
 }
 function retrainProgress(){
   if(!ME || !ME.retrain || S !== ME) return;
   const r = ME.retrain; r.done++;
-  if(r.done >= r.need){ const to = r.to; ME.type = to; ME.retrain = null; ME.jobChanges = (ME.jobChanges || 0) + 1; say('공부를 마치고 ' + CAREERS[to].ko + '이(가) 되었어요! 축하해요!', 8); }
+  if(r.done >= r.need){ const to = r.to; ME.type = to; ME.retrain = null; ME.jobChanges = (ME.jobChanges || 0) + 1; say('공부를 마치고 ' + jp(CAREERS[to].ko, '이', '가') + ' 되었어요! 축하해요!', 8); }
   else say('직업 바꾸기 공부 ' + r.done + '/' + r.need, 4);
 }
 // 아이가 태어나요
