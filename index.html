@@ -136,6 +136,11 @@ button.chip{appearance:none; border:0; cursor:pointer; font-family:inherit}
 .kp.on{border-color:var(--accent); box-shadow:0 0 0 2px var(--accent) inset}
 .penDirs{display:grid; grid-template-columns:repeat(4,1fr); gap:6px}
 .penScore{margin:0; font-weight:700; font-size:.9rem}
+.roomNav{display:flex; gap:6px; flex-wrap:wrap}
+.roomNav[hidden]{display:none}
+.rn{appearance:none; border:2px solid var(--line); background:var(--panel); color:var(--ink); border-radius:99px; padding:4px 14px; font:700 .82rem var(--font-body); cursor:pointer}
+.rn.on{border-color:var(--accent); box-shadow:0 0 0 2px var(--accent) inset}
+.rn.care{background:var(--accent); color:var(--accent-ink); border-color:var(--accent)}
 .spotHint{margin:0; color:var(--muted); font-size:.85rem}
 .spotHint:empty{display:none}
 @media (orientation:landscape){
@@ -228,6 +233,7 @@ input[type=text]{font:inherit; font-size:1.05rem; width:100%; padding:11px 14px;
   <div class="gone" id="goneBox" hidden><p id="goneText"></p><button class="btn" id="findBtn">찾으러 가기</button></div>
 
   <div id="roomUI">
+    <div class="roomNav" id="roomNav" hidden></div>
     <section class="meters" aria-label="상태">
       <div class="meter" id="m-full" style="--c:var(--b-full)"><label>배부름 <i id="v-full"></i></label><div class="track"><div class="fill" id="f-full"></div></div></div>
       <div class="meter" id="m-joy" style="--c:var(--b-joy)"><label>기분 <i id="v-joy"></i></label><div class="track"><div class="fill" id="f-joy"></div></div></div>
@@ -1873,18 +1879,102 @@ function roomFamily(g, nt){
   if(!nt){ rect(126, 76, 38, 13, '#c9a6e8', g); rect(126, 76, 38, 2, '#a888cc', g); rect(144, 76, 2, 13, '#e0ccf4', g); }
   ell(96, 120, 60, 9, '#d9c6a5', g); ell(96, 120, 52, 6, '#e8dcc0', g);
 }
+/* ---- 방 이동: 내 방(부부방), 거실, 아이방 ---- */
+let rv = { kind:'main', idx:0 }, rnSig = '';
+function roomList(){
+  if(!ME || ME.preview || ME.stage !== 'adult' || !(ME.spouse || (ME.kids || []).length)) return [];
+  const l = [{ kind:'main', ko:ME.spouse ? '부부방' : '내 방' }];
+  if((ME.house || 0) >= 1) l.push({ kind:'living', ko:'거실' });
+  (ME.kids || []).forEach((k, i) => l.push({ kind:'kid', idx:i, ko:k.name + '의 방' }));
+  return l;
+}
+const rvSame = (a, b) => a.kind === b.kind && (a.idx || 0) === (b.idx || 0);
+function roomAlt(){
+  if(rv.kind === 'main' || S !== ME) return false;
+  const ok = roomList().some(r => rvSame(r, rv));
+  if(!ok){ rv = { kind:'main', idx:0 }; return false; }
+  return true;
+}
+function renderRoomNav(){
+  const box = $('#roomNav'); if(!box) return;
+  const l = (S === ME && tab === 'room') ? roomList() : [];
+  if(l.length < 2){ box.hidden = true; rnSig = ''; if(rv.kind !== 'main') rv = { kind:'main', idx:0 }; return; }
+  if(!l.some(r => rvSame(r, rv))) rv = { kind:'main', idx:0 };
+  const sig = l.map(r => r.ko).join('|') + '#' + rv.kind + (rv.idx || 0);
+  if(sig === rnSig && !box.hidden) return;
+  rnSig = sig; box.hidden = false;
+  box.innerHTML = l.map((r, i) => '<button class="rn' + (rvSame(r, rv) ? ' on' : '') + '" data-rn="' + i + '">' + escapeHtml(r.ko) + '</button>').join('') +
+    (rv.kind === 'kid' && ME.kids[rv.idx] ? '<button class="rn care" data-care="' + rv.idx + '">' + escapeHtml(ME.kids[rv.idx].name) + ' 돌보기</button>' : '');
+}
+function withS(o, fn){ const prev = S; S = o; try{ fn(); } finally { S = prev; } }
+function walkMain(dt){
+  if(S.stage !== 'egg' && !S.sleeping){
+    pet.wait -= dt; if(pet.wait <= 0){ pet.tx = 44 + Math.random()*104; pet.wait = 2 + Math.random()*4; }
+    const d = pet.tx - pet.x; if(Math.abs(d) > 1 && !reduced){ pet.vx = Math.sign(d); pet.x += pet.vx*Math.min(Math.abs(d), 9*dt); } else pet.vx = 0;
+  } else { pet.vx = 0; }
+}
+/* 거실: 소파, 텔레비전, 가족 사진, 큰 창문 */
+function roomLiving(g, nt){
+  floorAndWall(g, nt, { adultRoom:true, wall:'#f6ecda', wallN:'#e0d3bc', stripe:'#efe2c8', stripeN:'#d6c8ac', crown:'#d8c0a0', crown2:'#bfa584', panel:'#e2cdb2', panelN:'#c9b498', panelTop:'#faf3e6', box:'#d8c1a2', boxN:'#bfa88a', floor:'#d3a872', floorN:'#b0885a', plank:'#bb8d5e', plankN:'#966c40' });
+  roomWindow(g, nt, '#f6efe2', '#d8cdb8', 'sheer'); houseView(g, nt); roomClock(g);
+  const n = Math.min(4, 1 + ((ME && ME.kids) || []).length);
+  for(let i = 0; i < n; i++){ rect(6 + i*15, 14, 13, 16, '#8a6b4a', g); rect(7.5 + i*15, 15.5, 10, 13, '#fff3d6', g); pattern(i % 2 ? PAT.star : PAT.heart, 10 + i*15, 19, i % 2 ? '#ffd23f' : '#ff7a96', g); }
+  rect(4, 62, 52, 14, '#9a7bd1', g); rect(6, 74, 48, 17, '#b79cea', g); rect(1, 64, 6, 28, '#7a5cc0', g); rect(52, 64, 6, 28, '#7a5cc0', g);
+  rect(10, 68, 10, 9, '#ffd23f', g); rect(38, 68, 10, 9, '#ff7aa8', g); rect(4, 91, 3, 4, '#5a3f9a', g); rect(50, 91, 3, 4, '#5a3f9a', g);
+  rect(132, 76, 52, 16, '#a8703a', g); rect(132, 76, 52, 2, '#c98f55', g); rect(135, 92, 3, 4, '#6b4326', g); rect(178, 92, 3, 4, '#6b4326', g);
+  rect(136, 40, 44, 34, '#23233a', g);
+  const tm = performance.now(), sx = 139, sy = 43, sw = 38, sh = 28;
+  rect(sx, sy, sw, sh, ['#ffb8cc', '#b8e6ff', '#fff3a8', '#c8f0c0'][Math.floor(tm/2500) % 4], g);
+  ell(sx + 19 + Math.sin(tm/400)*9, sy + 15, 5, 5, '#ffffff', g); pattern(PAT.note, sx + 4, sy + 5 + Math.sin(tm/300)*2, '#e5484d', g); pattern(PAT.heart, sx + 28, sy + 6, '#ff5a7a', g);
+  rect(156, 74, 6, 2, '#9aa0b5', g);
+  rect(62, 84, 9, 10, '#d9784a', g); ell(66, 78, 7, 7, '#4fa05a', g); ell(62, 82, 4, 3, '#6cc08a', g);
+  rect(124, 44, 2, 50, '#7d869e', g); rect(120, 94, 10, 2, '#7d869e', g); g.fillStyle = nt ? '#ffe9a0' : '#ffd23f'; g.beginPath(); g.moveTo(118, 44); g.lineTo(132, 44); g.lineTo(129, 34); g.lineTo(121, 34); g.closePath(); g.fill();
+  ell(96, 118, 58, 10, '#f4b6c2', g); ell(96, 118, 48, 7, '#fbd6de', g); ell(96, 118, 34, 4, '#f4b6c2', g);
+}
+function drawAltRoom(t, dt){
+  if(rv.kind === 'living'){
+    const nt = isNight();
+    roomLiving(ctx, nt);
+    if(!ME.sleeping && !ME.gone){
+      walkMain(dt);
+      drawPet(t, ctx, { body:ME, type:(ME.stage === 'adult' ? ME.type : null), showTantrum:true });
+    }
+    drawHousehold(t, dt, true);
+    if(nt){ ctx.fillStyle = 'rgba(14,16,60,.2)'; ctx.fillRect(0, 0, W, H); }
+  } else if(rv.kind === 'kid'){
+    const k = ME.kids[rv.idx]; if(!k){ rv = { kind:'main', idx:0 }; return; }
+    withS(k, () => {
+      const nt = k.sleeping || isNight();
+      drawRoom(ctx, nt);
+      if(k.stage === 'egg'){ ell(100, FLOOR + 2, 12, 4, '#e8c88a'); drawPet(t, ctx, { x:100, floor:FLOOR + 1, scale:1, stage:'egg', species:k.species, body:k, eggT:k.eggT, noZ:true }); }
+      else if(k.sleeping){ drawBedroom(t); }
+      else {
+        const o = KR.o; walkBit(o, dt, 40, 140);
+        drawPet(t, ctx, { x:Math.round(o.x), floor:FLOOR + 3, flip:o.face < 0, stage:k.stage, species:k.species, mood:moodOf(k), body:k, type:k.stage === 'adult' ? k.type : null, showTantrum:true, eggT:k.eggT });
+      }
+      k.poops.forEach(x => { pattern(PAT.poop, x - 4, FLOOR + 4, '#8a5a35'); });
+      if(k.sleeping){ ctx.fillStyle = 'rgba(14,16,60,.42)'; ctx.fillRect(0, 0, W, H); } else if(isNight()){ ctx.fillStyle = 'rgba(14,16,60,.2)'; ctx.fillRect(0, 0, W, H); }
+    });
+  }
+}
+const KR = { o:{ x:90, tx:90, wait:1, face:1 } };
 // 배우자와 아이들이 집 안을 돌아다녀요
 const HH = { sp:{ x:50, tx:50, wait:1, face:1 }, kids:{} };
 function walkBit(o, dt, lo, hi){
   o.wait -= dt; if(o.wait <= 0){ o.tx = lo + Math.random()*(hi - lo); o.wait = 2 + Math.random()*5; }
   const d = o.tx - o.x; if(Math.abs(d) > 1){ o.x += Math.sign(d)*Math.min(Math.abs(d), 9*dt); o.face = d < 0 ? -1 : 1; }
 }
-function drawHousehold(t, dt){
-  const sp = ME.spouse; if(!sp) return;
-  walkBit(HH.sp, dt, 30, 140);
-  drawPet(t + 1, ctx, { x:Math.round(HH.sp.x), floor:FLOOR + 3, scale:.92, flip:HH.sp.face < 0, stage:'adult', species:sp.species, type:sp.job, mood:'happy', noZ:true });
+function drawHousehold(t, dt, living){
+  const sp = ME.spouse;
+  const multi = (ME.house || 0) >= 1;                                   // 집이 커서 방이 나뉘면 아이는 자기 방이나 거실에 있어요
+  if(sp){
+    walkBit(HH.sp, dt, 30, 140);
+    drawPet(t + 1, ctx, { x:Math.round(HH.sp.x), floor:FLOOR + 3, scale:.92, flip:HH.sp.face < 0, stage:'adult', species:sp.species, type:sp.job, mood:'happy', noZ:true });
+  }
+  if(multi && !living) return;
   (ME.kids || []).forEach((k, i) => {
     if(k === S) return;
+    if(multi && (k.stage === 'egg' || k.sleeping)) return;
     if(k.stage === 'egg'){ ell(84 + i*14, FLOOR + 2, 8, 3, '#e8c88a', ctx); drawPet(t, ctx, { x:84 + i*14, floor:FLOOR + 1, scale:.8, stage:'egg', species:k.species, body:k, eggT:k.eggT, noZ:true }); return; }
     const o = HH.kids[i] || (HH.kids[i] = { x:80 + i*14, tx:80, wait:1, face:1 });
     if(!k.sleeping) walkBit(o, dt, 30, 150);
@@ -3477,6 +3567,10 @@ function frame(now){
     drawWard(t);
     parts = parts.filter(p => (p.life -= dt) > 0);
     parts.forEach(p => { p.y += p.vy*dt; pattern(PAT[p.kind], p.x - 2, p.y - 2, PCOL[p.kind]); });
+  } else if(S && S === ME && S.stage === 'adult' && !S.gone && roomAlt()){
+    drawAltRoom(t, dt);
+    parts = parts.filter(p => (p.life -= dt) > 0);
+    parts.forEach(p => { p.y += p.vy*dt; pattern(PAT[p.kind], p.x - 2, p.y - 2, PCOL[p.kind]); });
   } else if(S){
     drawRoom(ctx, S.sleeping || isNight());
     if(anim.eat > 0) anim.eat -= dt;
@@ -3491,7 +3585,7 @@ function frame(now){
     if(S.gone){ rect(84, 108, 14, 9, '#fff3d6'); rect(86, 111, 10, 1, '#b8a98a'); rect(86, 113, 7, 1, '#b8a98a'); pattern(PAT.heart, 98, 106, '#ff9db0'); }
     else if(S.sleeping && S.stage !== 'egg') drawBedroom(t);
     else drawPet(t, ctx, { body:S, type:(S.stage === 'adult' ? S.type : null), showTantrum:true });
-    if(S === ME && ME.spouse && S.stage === 'adult' && !S.sleeping && !S.gone && !S.hosp) drawHousehold(t, dt);
+    if(S === ME && ME.spouse && S.stage === 'adult' && !S.sleeping && !S.gone && !S.hosp) drawHousehold(t, dt, false);
     parts = parts.filter(p => (p.life -= dt) > 0);
     parts.forEach(p => { p.y += p.vy*dt; pattern(PAT[p.kind], p.x - 2, p.y - 2, PCOL[p.kind]); });
     if(S.sleeping){ ctx.fillStyle = 'rgba(14,16,60,.42)'; ctx.fillRect(0, 0, W, H); }
@@ -3544,6 +3638,7 @@ function render(){
   const tp = temperOf(S), tc = $('#temperChip');
   if(!S.preview && S.stage !== 'egg' && S.stage !== 'baby'){ tc.hidden = false; tc.textContent = tp[0]; tc.classList.toggle('bad', tp[1]); } else tc.hidden = true;
   const gb = $('#goneBox');
+  renderRoomNav();
   gb.hidden = !(S === ME && S.gone && !activity);
   if(!gb.hidden) $('#goneText').textContent = jp(S.name,'이','가') + ' 쪽지를 남기고 집을 나갔어요. 한참 외로웠나 봐요. 간식을 들고 찾으러 가 주세요.';
   renderSay();
@@ -3553,6 +3648,7 @@ function render(){
 $('#grid').addEventListener('click', e => { const b = e.target.closest('[data-a]'); if(b && !b.disabled) act(b.dataset.a); });
 cv.addEventListener('pointerdown', e => {
   if(!S || S.preview || !isMine(S) || activity) return;
+  if(S === ME && rv.kind !== 'main') return;
   const r = cv.getBoundingClientRect();
   const x = (e.clientX - r.left)*W/r.width, y = (e.clientY - r.top)*H/r.height;
   const i = S.poops.findIndex(px => Math.abs(px - x) < 9 && y > FLOOR - 2);
@@ -3584,6 +3680,12 @@ $('#emotes').addEventListener('click', e => {
 });
 $('#findBtn').addEventListener('click', findPet);
 $('#logBtn').addEventListener('click', openPlayLog);
+$('#roomNav').addEventListener('click', e => {
+  const c = e.target.closest('[data-care]'); if(c){ selectMember('kid' + c.dataset.care); return; }
+  const b = e.target.closest('[data-rn]'); if(!b) return;
+  const r = roomList()[+b.dataset.rn]; if(!r) return;
+  rv = { kind:r.kind, idx:r.idx || 0 }; rnSig = ''; render();
+});
 $('#places').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if(b) joinPlace(b.dataset.p); });
 $('#leaveBtn').addEventListener('click', leavePlace);
 $('#penalty').addEventListener('click', e => {
@@ -3717,6 +3819,7 @@ function renderStrip(){
 }
 function selectMember(id){
   if(!ME || ME.preview) return;
+  rv = { kind:'main', idx:0 }; rnSig = '';
   if(typeof id === 'string' && id.indexOf('kid') === 0 && ME.kids && ME.kids[+id.slice(3)]){ V = null; viewId = null; S = ME.kids[+id.slice(3)]; pet.x = 96; pet.tx = 96; closeSheet(); if(tab !== 'room') setTab('room'); else render(); renderStrip(); return; }
   if(id === myId || !members[id]){ V = null; viewId = null; S = ME; }
   else { V = projected(members[id]); viewId = id; S = V; pet.x = 96; pet.tx = 96; }
