@@ -562,6 +562,7 @@ function load(){
   try{ const r = localStorage.getItem(SAVE); if(r){ const s = JSON.parse(r); if(s && s.name && !s.preview) return migrate(s); } }catch(e){}
   return null;
 }
+const isMine = x => !!x && (x === ME || (!!ME && (ME.kids || []).includes(x)));
 function save(cloudToo = true){
   if(!ME || ME.preview) return;
   ME.last = Date.now();
@@ -620,6 +621,19 @@ function addFat(s, d){
 const hospFee = s => s.ill === 'covid' ? 50 : s.ill === 'cold' ? 20 : 35;
 const hospStay = s => s.ill === 'covid' ? 7200 : s.ill === 'cold' ? 0 : 3600;     // 초 (감기는 입원 없이 주사만)
 const illKo = s => (s && s.sick && s.ill && ILLS[s.ill]) ? ILLS[s.ill].ko : null;
+const PAY_TIER = { doctor:70, pilot:70, lawyer:70, judge:70, astronaut:70, businessman:70, programmer:68, scholar:66, diplomat:66, architect:64,
+  engineer:56, pharmacist:56, scientist:56, announcer:54, actor:54, star:54, youtuber:54, police:52, guardian:52, teacher:50, nurse:52, vet:52, athlete:54,
+  writer:44, interpreter:46, mathematician:46, historian:44, painter:42, designer:46, photographer:44, cartoonist:44, composer:44, chef:46, baker:42, patissier:46, barista:42,
+  attendant:48, magician:44, soldier:46, reporter:46, taekwondo:44, zookeeper:42, farmer:42, hairdresser:44, librarian:42, courier:44, craftsman:46, explorer:44, hunter:50, gardener:40,
+  elder:36, plain:40, imp:34, laborer:38, rascal:10 };
+const careerPay = k => PAY_TIER[k] != null ? PAY_TIER[k] : 40;
+function dailyIncome(s){
+  let p = careerPay(s.type);
+  if(s.spouse) p += Math.round(careerPay(s.spouse.job)*.5);
+  const cost = (s.kids || []).filter(k => k.stage !== 'adult').length*8;
+  return Math.max(10, p - cost);
+}
+const SPOUSE_PERK = { '다정해요':['joy', 8], '활발해요':['energy', 8], '똑똑해요':['int', 1], '느긋해요':['health', 3], '듬직해요':['str', 1], '유머가 많아요':['joy', 8], '꼼꼼해요':['clean', 10], '용감해요':['brave', 1] };
 function step(dt, away){
   const s = S;
   if(s.stage === 'egg'){
@@ -633,6 +647,10 @@ function step(dt, away){
   if(dn > (s.allowDay || 0)){
     s.allowDay = dn;
     if(s.stage !== 'adult'){ s.coins += 20; say('용돈 20코인을 받았어요!', 4); }
+    else {                                                  // 어른은 월급을 받아요 (하루에 한 번)
+      const inc = dailyIncome(s); s.coins += inc; say('월급 ' + inc + '코인을 받았어요!', 4);
+      if(s.spouse && dn % 3 === 0){ const pk = SPOUSE_PERK[s.spouse.trait]; if(pk){ if(['int','str','brave'].includes(pk[0])) s[pk[0]] += pk[1]; else s[pk[0]] = clamp(s[pk[0]] + pk[1]); say(s.spouse.name + ' 덕분에 ' + ({ joy:'기분이 좋아졌어요', energy:'기운이 났어요', int:'지능이 +1', health:'몸이 편안해요', str:'체력이 +1', clean:'집이 깨끗해졌어요', brave:'용기가 +1' }[pk[0]]) + '!', 5); } }
+    }
     if(s.stage === 'child' || s.stage === 'teen'){            // 수업을 3일 넘게 안 들으면 삐뚤어져요
       if(s.lastLesson == null) s.lastLesson = s.age - DAY;
       if(s.age - s.lastLesson > 3*DAY){ s.mistakes++; say('요즘 배우거나 일한 게 없어서 마음이 삐뚤어지고 있어요…', 5); }
@@ -804,7 +822,7 @@ function pay(n){
   S.coins -= n; return true;
 }
 function act(k){
-  if(!S || S.preview || S !== ME) return;
+  if(!S || S.preview || !isMine(S)) return;
   if(k === 'menu') return openMenu();
   if(S.stage === 'egg') return say('아직 알이에요. 조금만 기다려 주세요.');
   if(S.hosp) return say('병원에 입원 중이에요. 퇴원까지 ' + fmtDur(S.hosp.left) + ' 남았어요.');
@@ -933,7 +951,7 @@ function openHospital(){
   };
 }
 function goHospital(){
-  if(!S || S !== ME || !S.sick || activity) return;
+  if(!S || !isMine(S) || !S.sick || activity) return;
   if(!pay(hospFee(S))) return;
   const ik = illKo(S) || '병', stay = hospStay(S);
   S.sleeping = false; S.nHosp = (S.nHosp || 0) + 1;
@@ -1008,7 +1026,7 @@ function openLessons(){
     if(S.coins < LESSON_COST){ closeSheet(); say('코인이 부족해요.'); return; }
     S.coins -= LESSON_COST;
     const g = 2 + (S.joy >= 60 ? 1 : 0) + (Math.random() < .3 ? 1 : 0) + (SPECIES[S.species].aff === l.stat ? 1 : 0);
-    bump('l:' + l.k); S[l.stat] += g; if(l.k === 'pe') addFat(S, -2); S.nStudy = (S.nStudy || 0) + 1; S.lastLesson = S.age;
+    retrainProgress(); bump('l:' + l.k); S[l.stat] += g; if(l.k === 'pe') addFat(S, -2); S.nStudy = (S.nStudy || 0) + 1; S.lastLesson = S.age;
     S.subj = S.subj || {}; S.subj[l.k] = (S.subj[l.k] || 0) + g;
     S.energy = clamp(S.energy - eCost(S, 18)); S.full = clamp(S.full - 8); S.joy = clamp(S.joy - 5);
     closeSheet();
@@ -1140,6 +1158,7 @@ function openMenu(){
     '<input type="text" id="renameInput" maxlength="8" value="' + escapeHtml(S.name) + '" autocomplete="off">' +
     '<div class="row"><button class="btn ghost" id="growBtn">자라는 순서</button><button class="btn ghost" id="reportBtn">성적표</button></div>' +
     '<button class="btn ghost" id="jobGuideBtn">직업 도감</button>' +
+    (S.stage === 'adult' ? '<button class="btn ghost" id="homeBtn">우리 집 (결혼, 아이, 직업 바꾸기)</button>' : '') +
     '<div class="row"><button class="btn ghost" id="renameBtn">이름 저장</button><button class="btn ghost" id="skipBtn">하루 건너뛰기(시험용)</button></div>' +
     '<button class="btn ghost" id="parentBtn">' + (S.parent ? '엄마·아빠 모드 켜짐 (끄기)' : '엄마·아빠 모드 켜기') + '</button>' +
     '<p class="sub">밤 11시~아침 7시 반, 낮 9시~오후 4시에는 아이들 친구의 시간이 멈춰요(성장은 계속돼요). 엄마·아빠 모드를 켜면 이 친구는 멈추지 않고 24시간 흘러요.</p>' +
@@ -1158,6 +1177,7 @@ function openMenu(){
     save(); pushDb(); closeSheet(); render(); say(S.parent ? '엄마·아빠 모드예요. 이 친구는 시간이 멈추지 않아요.' : '이제 밤과 학교 시간에는 시간이 멈춰요.', 5);
   };
   $('#jobGuideBtn').onclick = openJobGuide;
+  if($('#homeBtn')) $('#homeBtn').onclick = openHome;
   $('#growBtn').onclick = openGrowth;
   $('#reportBtn').onclick = openReport;
   $('#renameBtn').onclick = () => { S.name = ($('#renameInput').value || '').trim() || S.name; save(); closeSheet(); render(); };
@@ -1237,6 +1257,105 @@ function askParent(){
   const done = v => { ME.parent = v; if(v && ME.nightSleep){ ME.nightSleep = false; ME.sleeping = false; } save(); pushDb(); closeSheet(); render(); };
   $('#pKid').onclick = () => done(false);
   $('#pAdult').onclick = () => done(true);
+}
+/* ---------- 결혼 중개소, 아이, 직업 바꾸기 ---------- */
+const NPC_NAMES = ['하늘', '보리', '단비', '소라', '도토리', '나리', '구름', '별이', '콩이', '다온', '미루', '보미', '두리', '새봄'];
+const TRAITS = [['다정해요', '따뜻하게 챙겨 줘요'], ['활발해요', '늘 신나게 놀아요'], ['똑똑해요', '공부를 잘 도와줘요'], ['느긋해요', '곁에 있으면 마음이 편해져요'], ['듬직해요', '힘든 일도 척척 해요'], ['유머가 많아요', '웃음이 끊이지 않아요'], ['꼼꼼해요', '집안일을 야무지게 해요'], ['용감해요', '무서울 때 지켜 줘요']];
+function rng(seed){ let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0)/4294967296; }; }
+function matchCandidates(){
+  const r = rng(ME.matchSeed || 1), jobs = Object.keys(CAREERS).filter(k => !['rascal', 'laborer', 'imp'].includes(k)), out = [];
+  for(let i = 0; i < 6; i++){
+    const t = TRAITS[Math.floor(r()*TRAITS.length)], job = jobs[Math.floor(r()*jobs.length)];
+    out.push({ name:NPC_NAMES[Math.floor(r()*NPC_NAMES.length)], species:Math.floor(r()*SPECIES.length), job, trait:t[0], bio:t[1] });
+  }
+  return out;
+}
+const MARRY_FEE = 100, BABY_FEE = 50, RETRAIN_FEE = 150, RETRAIN_NEED = 8;
+function drawCard(c, sp, job){
+  const g = hi(c); g.fillStyle = '#f7e6d6'; g.fillRect(0, 0, 48, 56); g.fillStyle = '#e6c79b'; g.fillRect(0, 46, 48, 10);
+  drawPet(0, g, { x:24, floor:50, scale:.7, stage:'adult', species:sp, type:job, mood:'happy', noZ:true });
+}
+function openMatch(){
+  if(!ME || ME.preview || S !== ME) return;
+  if(ME.stage !== 'adult'){ say('결혼 중개소는 어른이 되면 갈 수 있어요.'); return; }
+  if(ME.spouse){ openHome(); return; }
+  if(!ME.matchSeed) ME.matchSeed = 1 + Math.floor(Math.random()*1e6);
+  const list = matchCandidates();
+  openSheet('<h2>결혼 중개소</h2><p class="ink">마음에 드는 짝꿍을 골라요. 직업과 성격이 모두 달라요. 결혼식 비용 ' + MARRY_FEE + '코인 · 가진 코인 ' + ME.coins + '</p>' +
+    list.map((c, i) => '<button class="opt" data-m="' + i + '"' + (ME.coins < MARRY_FEE ? ' disabled' : '') + '><canvas width="96" height="112" style="width:48px;height:56px;flex:0 0 auto" aria-hidden="true"></canvas><div><b>' + escapeHtml(c.name) + ' · ' + SPECIES[c.species].ko + '</b><small>' + escapeHtml(CAREERS[c.job].ko) + ' · ' + escapeHtml(c.trait) + ' · ' + escapeHtml(c.bio) + '</small></div><em>선택</em></button>').join('') +
+    '<button class="btn ghost" id="matchAgain"' + (ME.coins < 20 ? ' disabled' : '') + '>다른 분 소개받기 (20코인)</button><button class="btn ghost" data-close>닫기</button>');
+  $('#sheet').querySelectorAll('canvas').forEach((c, i) => drawCard(c, list[i].species, list[i].job));
+  $('#sheet').querySelectorAll('[data-m]').forEach(b => b.onclick = () => marryAsk(list[+b.dataset.m]));
+  $('#matchAgain').onclick = () => { if(ME.coins >= 20){ ME.coins -= 20; ME.matchSeed = 1 + Math.floor(Math.random()*1e6); save(); render(); openMatch(); } };
+}
+function marryAsk(c){
+  openSheet('<h2>' + escapeHtml(jp(c.name, '과', '와')) + ' 결혼할까요?</h2><p class="ink">' + SPECIES[c.species].ko + ' · ' + escapeHtml(CAREERS[c.job].ko) + ' · ' + escapeHtml(c.trait) + '<br>결혼하면 더 큰 집에서 함께 살아요. 짝꿍의 일 덕분에 월급이 늘고, 성격에 맞는 도움도 받아요. 비용 ' + MARRY_FEE + '코인이에요.</p>' +
+    '<button class="btn" id="marryYes">결혼하기</button><button class="btn ghost" id="marryBack">다시 고르기</button>');
+  $('#marryYes').onclick = () => {
+    if(ME.coins < MARRY_FEE){ closeSheet(); say('코인이 모자라요.'); return; }
+    ME.coins -= MARRY_FEE; ME.spouse = { name:c.name, species:c.species, job:c.job, trait:c.trait, bio:c.bio }; ME.marriedAt = Date.now(); ME.kids = ME.kids || [];
+    save(); closeSheet(); render(); renderStrip(); say('결혼했어요! ' + jp(c.name, '과', '와') + ' 더 큰 집에서 함께 살아요.', 7);
+  };
+  $('#marryBack').onclick = openMatch;
+}
+function openHome(){
+  if(!ME || ME.preview || S !== ME) return;
+  if(ME.stage !== 'adult'){ say('어른이 되면 결혼과 가족을 만들 수 있어요.'); return; }
+  const sp = ME.spouse, kids = ME.kids || [], inc = dailyIncome(ME), rt = ME.retrain;
+  let h = '<h2>우리 집</h2>';
+  if(sp){
+    const days = Math.floor((Date.now() - (ME.marriedAt || Date.now()))/86400000) + 1;
+    h += '<div class="opt" style="cursor:default"><canvas id="spCv" width="96" height="112" style="width:48px;height:56px;flex:0 0 auto" aria-hidden="true"></canvas><div><b>' + escapeHtml(sp.name) + ' (' + SPECIES[sp.species].ko + ')</b><small>' + escapeHtml(CAREERS[sp.job].ko) + ' · ' + escapeHtml(sp.trait) + ' · 결혼 ' + days + '일째</small></div></div>';
+    h += '<p class="ink">아이 ' + kids.length + '명 · 하루 월급 ' + inc + '코인 (내 일 + 짝꿍 일 − 아이 돌봄비)</p>';
+    if(ME.pregnant){ const left = Math.max(0, ME.pregnant.due - Date.now())/1000; h += '<p class="ink">아기를 기다리는 중이에요. 태어날 때까지 ' + fmtDur(left) + ' 남았어요.</p>'; }
+    else if(kids.length >= 3) h += '<p class="ink">아이가 셋이라서 더 이상 못 가져요. 집이 꽉 찼어요!</p>';
+    else h += '<button class="btn" id="babyBtn"' + (ME.coins < BABY_FEE ? ' disabled' : '') + '>아이 갖기 (' + BABY_FEE + '코인)</button>';
+  } else {
+    h += '<p class="ink">아직 혼자 살아요. 결혼 중개소에서 마음에 드는 짝꿍을 만날 수 있어요. 하루 월급 ' + inc + '코인</p><button class="btn" id="goMatch">결혼 중개소 가기</button>';
+  }
+  if(kids.length) h += kids.map((k, i) => '<div class="logrow"><span>' + escapeHtml(k.name) + ' (' + SPECIES[k.species].ko + ')</span><b>' + STAGE_KO[k.stage] + '</b></div>').join('') + '<p class="sub">위쪽 가족 목록에서 아이를 눌러 돌봐 주세요.</p>';
+  h += '<p class="sub"><b>직업 바꾸기</b>' + (rt ? ': ' + escapeHtml(jp(CAREERS[rt.to].ko, '이', '가')) + ' 되려고 공부하는 중 (수업 ' + rt.done + '/' + rt.need + ')' : ': 새로운 직업을 공부해서 바꿀 수 있어요 (학원비 ' + RETRAIN_FEE + '코인, 수업 ' + RETRAIN_NEED + '번)') + '</p>';
+  h += '<button class="btn ghost" id="retrainBtn">' + (rt ? '공부 그만두기' : '직업 바꾸기') + '</button><button class="btn ghost" data-close>닫기</button>';
+  openSheet(h);
+  if(sp && $('#spCv')) drawCard($('#spCv'), sp.species, sp.job);
+  if($('#babyBtn')) $('#babyBtn').onclick = () => {
+    if(ME.coins < BABY_FEE) return; ME.coins -= BABY_FEE; ME.pregnant = { due:Date.now() + 3*3600*1000 }; save(); closeSheet(); render(); say('아기를 기다리게 되었어요! 곧 새 식구가 와요.', 6);
+  };
+  if($('#goMatch')) $('#goMatch').onclick = openMatch;
+  $('#retrainBtn').onclick = () => { if(ME.retrain){ ME.retrain = null; save(); closeSheet(); say('공부를 그만뒀어요. 학원비는 돌려받지 못해요.'); } else openRetrain(); };
+}
+function openRetrain(){
+  const names = Object.keys(CAREERS).filter(k => k !== ME.type && !['rascal', 'laborer', 'imp'].includes(k));
+  openSheet('<h2>어떤 직업으로 바꿀까요?</h2><p class="ink">학원비 ' + RETRAIN_FEE + '코인을 내고 수업을 ' + RETRAIN_NEED + '번 들으면 새 직업이 돼요. 지금 직업: ' + escapeHtml(CAREERS[ME.type] ? CAREERS[ME.type].ko : '없음') + ' · 가진 코인 ' + ME.coins + '</p>' +
+    JOB_GUIDE.map(([grp, list]) => '<p class="sub"><b>' + grp + '</b></p>' + list.filter(([ko]) => names.some(k => CAREERS[k].ko === ko)).map(([ko, d]) => { const key = names.find(k => CAREERS[k].ko === ko); return '<button class="opt" data-rt="' + key + '"' + (ME.coins < RETRAIN_FEE ? ' disabled' : '') + '><div><b>' + escapeHtml(ko) + '</b><small>' + escapeHtml(d) + '</small></div><em>' + careerPay(key) + '코인/일</em></button>'; }).join('')).join('') +
+    '<button class="btn ghost" data-close>닫기</button>');
+  $('#sheet').querySelectorAll('[data-rt]').forEach(b => b.onclick = () => {
+    if(ME.coins < RETRAIN_FEE) return;
+    ME.coins -= RETRAIN_FEE; ME.retrain = { to:b.dataset.rt, need:RETRAIN_NEED, done:0 }; save(); closeSheet(); render();
+    say(jp(CAREERS[b.dataset.rt].ko, '이', '가') + ' 되기 위해 공부를 시작했어요! 수업을 ' + RETRAIN_NEED + '번 들어요.', 7);
+  });
+}
+function retrainProgress(){
+  if(!ME || !ME.retrain || S !== ME) return;
+  const r = ME.retrain; r.done++;
+  if(r.done >= r.need){ const to = r.to; ME.type = to; ME.retrain = null; ME.jobChanges = (ME.jobChanges || 0) + 1; say('공부를 마치고 ' + jp(CAREERS[to].ko, '이', '가') + ' 되었어요! 축하해요!', 8); }
+  else say('직업 바꾸기 공부 ' + r.done + '/' + r.need, 4);
+}
+// 아이가 태어나요
+let askedBirth = false;
+function checkBirth(){
+  if(!ME || ME.preview || !ME.pregnant || askedBirth || Date.now() < ME.pregnant.due || !$('#backdrop').hidden || !ME.spouse) return;
+  askedBirth = true;
+  const sp = Math.random() < .5 ? ME.species : ME.spouse.species, other = sp === ME.species ? ME.spouse.species : ME.species;
+  const mix = other !== sp ? other : (sp + 1 + Math.floor(Math.random()*6)) % SPECIES.length;
+  openSheet('<h2>새 식구가 태어났어요!</h2><p class="ink">' + SPECIES[sp].ko + ' 모습이에요. ' + SPECIES[mix].ko + '의 색이 살짝 섞였어요. 이름을 지어 주세요.</p>' +
+    '<input type="text" id="kidName" maxlength="8" value="' + SPECIES[sp].nm + '" aria-label="아이 이름" autocomplete="off"><button class="btn" id="kidOk">알 품기 시작</button>');
+  $('#kidOk').onclick = () => {
+    const nmv = (($('#kidName').value || '').trim() || SPECIES[sp].nm).slice(0, 8);
+    const k = fresh(sp, nmv, false); k.mix = mix; k.born = Date.now(); k.last = Date.now(); k.allowDay = 0;
+    ME.kids = ME.kids || []; ME.kids.push(k); ME.pregnant = null; askedBirth = false; save(); closeSheet(); render(); renderStrip();
+    say(nmv + '의 알이 생겼어요! 위쪽 가족 목록에서 아이를 눌러 돌봐 주세요.', 8);
+  };
 }
 function showEnding(){
   if(!S || !S.type || S !== ME) return;
@@ -1333,6 +1452,7 @@ function drawRoom(g, sleeping){
   const st = (typeof S !== 'undefined' && S && S.stage) || 'child', nt = !!sleeping;
   if(st === 'egg' || st === 'baby') roomBaby(g, nt);
   else if(st === 'teen') roomTeen(g, nt);
+  else if(st === 'adult' && S.spouse && S === ME) roomFamily(g, nt);
   else if(st === 'adult') roomAdult(g, nt);
   else roomChild(g, nt);
 }
@@ -1553,6 +1673,43 @@ function careerDecor(g){
   (WALL_ART[d[0]] || WALL_ART.stars)(g, 152, 12);
   (FLOOR_PROP[d[1]] || FLOOR_PROP.plantbig)(g, 103, 96);
   return true;
+}
+/* ---- 결혼한 가족의 큰 집: 소파, 가족 사진, 아이 놀이 자리, 큰 침대 ---- */
+function roomFamily(g, nt){
+  floorAndWall(g, nt, { wall:'#f3e8d6', wallN:'#dccfba', stripe:'#eadfca', stripeN:'#d2c4ac', crown:'#d8c0a0', crown2:'#bfa584', panel:'#e0cbb0', panelN:'#c8b296', panelTop:'#f9f1e4', box:'#d6bf9f', boxN:'#bda586', floor:'#cfa46e', floorN:'#ae8452', plank:'#b8895a', plankN:'#946a3e' });
+  roomWindow(g, nt, '#f6efe2', '#d8cdb8', 'sheer');
+  roomClock(g);
+  const n = Math.min(4, 1 + ((ME && ME.kids) || []).length);                                         // 가족 사진: 식구가 늘면 늘어나요
+  for(let i = 0; i < n; i++){ rect(6 + i*15, 14, 13, 16, '#8a6b4a', g); rect(7.5 + i*15, 15.5, 10, 13, '#fff3d6', g); pattern(i % 2 ? PAT.star : PAT.heart, 10 + i*15, 19, i % 2 ? '#ffd23f' : '#ff7a96', g); }
+  rect(4, 64, 48, 14, '#9a7bd1', g); rect(6, 76, 44, 15, '#b79cea', g); rect(2, 66, 5, 26, '#7a5cc0', g); rect(49, 66, 5, 26, '#7a5cc0', g);
+  rect(10, 70, 10, 9, '#ffd23f', g); rect(36, 70, 10, 9, '#ff7aa8', g); rect(4, 90, 3, 4, '#5a3f9a', g); rect(47, 90, 3, 4, '#5a3f9a', g);
+  rect(58, 84, 9, 10, '#d9784a', g); ell(62, 78, 7, 7, '#4fa05a', g); ell(58, 82, 4, 3, '#6cc08a', g);
+  rect(126, 44, 2, 50, '#7d869e', g); rect(122, 94, 10, 2, '#7d869e', g); g.fillStyle = nt ? '#ffe9a0' : '#ffd23f'; g.beginPath(); g.moveTo(120, 44); g.lineTo(134, 44); g.lineTo(131, 34); g.lineTo(123, 34); g.closePath(); g.fill();
+  rect(74, 94, 26, 4, '#e8c88a', g); rect(76, 88, 7, 6, '#ff9db0', g); rect(85, 90, 7, 4, '#4f8cf0', g); ell(95, 92, 3, 3, '#ffd23f', g);   // 장난감 바구니 자리
+  careerDecor(g);
+  rect(174, 48, 13, 48, '#6b5340', g); rect(174, 48, 13, 3, '#8a6b4f', g);
+  rect(122, 88, 66, 6, '#6b5340', g); rect(124, 94, 4, 4, '#4a382a', g); rect(180, 94, 4, 4, '#4a382a', g);
+  rect(124, 76, 54, 13, '#ffffff', g); rect(158, 66, 15, 10, '#f4efe6', g); rect(142, 68, 14, 9, '#e8e0d2', g);
+  if(!nt){ rect(126, 76, 38, 13, '#c9a6e8', g); rect(126, 76, 38, 2, '#a888cc', g); rect(144, 76, 2, 13, '#e0ccf4', g); }
+  ell(96, 120, 60, 9, '#d9c6a5', g); ell(96, 120, 52, 6, '#e8dcc0', g);
+}
+// 배우자와 아이들이 집 안을 돌아다녀요
+const HH = { sp:{ x:50, tx:50, wait:1, face:1 }, kids:{} };
+function walkBit(o, dt, lo, hi){
+  o.wait -= dt; if(o.wait <= 0){ o.tx = lo + Math.random()*(hi - lo); o.wait = 2 + Math.random()*5; }
+  const d = o.tx - o.x; if(Math.abs(d) > 1){ o.x += Math.sign(d)*Math.min(Math.abs(d), 9*dt); o.face = d < 0 ? -1 : 1; }
+}
+function drawHousehold(t, dt){
+  const sp = ME.spouse; if(!sp) return;
+  walkBit(HH.sp, dt, 30, 140);
+  drawPet(t + 1, ctx, { x:Math.round(HH.sp.x), floor:FLOOR + 3, scale:.92, flip:HH.sp.face < 0, stage:'adult', species:sp.species, type:sp.job, mood:'happy', noZ:true });
+  (ME.kids || []).forEach((k, i) => {
+    if(k === S) return;
+    if(k.stage === 'egg'){ ell(84 + i*14, FLOOR + 2, 8, 3, '#e8c88a', ctx); drawPet(t, ctx, { x:84 + i*14, floor:FLOOR + 1, scale:.8, stage:'egg', species:k.species, body:k, eggT:k.eggT, noZ:true }); return; }
+    const o = HH.kids[i] || (HH.kids[i] = { x:80 + i*14, tx:80, wait:1, face:1 });
+    if(!k.sleeping) walkBit(o, dt, 30, 150);
+    drawPet(t + 2 + i, ctx, { x:Math.round(o.x), floor:FLOOR + 6 + i*2, scale:.66, flip:o.face < 0, stage:k.stage, species:k.species, mood:k.sleeping ? 'sleep' : moodOf(k), body:k, type:k.stage === 'adult' ? k.type : null, noZ:true, eggT:k.eggT });
+  });
 }
 function roomAdult(g, nt){
   floorAndWall(g, nt, { wall:'#efe6d8', wallN:'#d9cebf', stripe:'#eadfce', stripeN:'#d2c5b3', crown:'#d8c8b0', crown2:'#bfae94', panel:'#dccdb6', panelN:'#c4b49c', panelTop:'#f7f0e4', box:'#d2c2aa', boxN:'#bba990', floor:'#c9a06a', floorN:'#aa8250', plank:'#b4885a', plankN:'#92683c' });
@@ -1937,6 +2094,11 @@ function drawPetLocal(t, g, opt, st, sp){
     ell(0, -h/2, w/2, h/2, P.b, g);
   }
   const hx = (A.hx - .5)*w, hy = -h + A.hy*h, ey = -h + A.ey*h, ed = A.ed*w;
+  if(opt.body && opt.body.mix != null && SPECIES[opt.body.mix] && st !== 'egg'){          // 다른 부모의 색이 섞여요
+    const P2 = SPECIES[opt.body.mix].pal;
+    g.save(); g.globalAlpha = .4; ell(0, -h*.30, w*.20, h*.14, P2.b, g); g.restore();
+    ell(hx - 9*kk, hy + 2*kk, 3.2*kk, 2.2*kk, P2.b, g); ell(hx - 13*kk, hy + 3*kk, 3.2*kk, 2.2*kk, P2.b, g); ell(hx - 11*kk, hy + 2.6*kk, 1.4*kk, 1.4*kk, P2.s, g);
+  }
   if(opt.body && opt.body.glasses && type !== 'librarian' && type !== 'teacher'){ [-1, 1].forEach(sd => ring(g, hx + sd*ed, ey, 4*kk, INK)); rect(hx - ed + 4*kk, ey - 1, ed*2 - 8*kk, 1, INK, g); }
 
   // 자라는 모습: 아기는 모자와 턱받이, 꼬마는 새싹, 청소년은 머리띠
@@ -3108,6 +3270,7 @@ function frame(now){
     if(S.gone){ rect(84, 108, 14, 9, '#fff3d6'); rect(86, 111, 10, 1, '#b8a98a'); rect(86, 113, 7, 1, '#b8a98a'); pattern(PAT.heart, 98, 106, '#ff9db0'); }
     else if(S.sleeping && S.stage !== 'egg') drawBedroom(t);
     else drawPet(t, ctx, { body:S, type:(S.stage === 'adult' ? S.type : null), showTantrum:true });
+    if(S === ME && ME.spouse && S.stage === 'adult' && !S.sleeping && !S.gone && !S.hosp) drawHousehold(t, dt);
     parts = parts.filter(p => (p.life -= dt) > 0);
     parts.forEach(p => { p.y += p.vy*dt; pattern(PAT[p.kind], p.x - 2, p.y - 2, PCOL[p.kind]); });
     if(S.sleeping){ ctx.fillStyle = 'rgba(14,16,60,.42)'; ctx.fillRect(0, 0, W, H); }
@@ -3126,8 +3289,8 @@ function render(){
   if(!S) return;
   const day = Math.floor(S.age/DAY) + 1;
   $('#title').textContent = S.preview ? '몽글 마을' : S.name;
-  const other = S !== ME, who = other ? nm(viewId) + '의 ' : '';
-  $('#sub').textContent = S.preview ? '새 친구 만나기' : who + SPECIES[S.species].ko + ' · ' + (S.stage === 'egg' ? '알 품는 중' : STAGE_KO[S.stage] + ' · ' + day + '일째' + (S.stage !== 'adult' ? ' · 어른까지 ' + fmtDur(STAGE_AT.adult - S.age) : '') + (S.stage !== 'egg' ? ' · ' + (bodyCat(S.fat) !== 1 ? BODY_KO[bodyCat(S.fat)] + ' ' : '') + kgOf(S) + 'kg' : ''));
+  const other = !isMine(S), who = other ? nm(viewId) + '의 ' : '';
+  $('#sub').textContent = S.preview ? '새 친구 만나기' : who + SPECIES[S.species].ko + ' · ' + (S.stage === 'egg' ? '알 품는 중' : STAGE_KO[S.stage] + ' · ' + day + '일째' + (S.stage !== 'adult' ? ' · 어른까지 ' + fmtDur(STAGE_AT.adult - S.age) : '') + (S.spouse ? ' · 결혼했어요' : '') + (S.stage !== 'egg' ? ' · ' + (bodyCat(S.fat) !== 1 ? BODY_KO[bodyCat(S.fat)] + ' ' : '') + kgOf(S) + 'kg' : ''));
   const chip = $('#typeChip');
   if(S.type && CAREERS[S.type] && S.stage === 'adult'){ chip.hidden = false; chip.textContent = CAREERS[S.type].ko; } else chip.hidden = true;
   const coin = $('#coin');
@@ -3168,7 +3331,7 @@ function render(){
 /* ---------- 입력 ---------- */
 $('#grid').addEventListener('click', e => { const b = e.target.closest('[data-a]'); if(b && !b.disabled) act(b.dataset.a); });
 cv.addEventListener('pointerdown', e => {
-  if(!S || S.preview || S !== ME || activity) return;
+  if(!S || S.preview || !isMine(S) || activity) return;
   const r = cv.getBoundingClientRect();
   const x = (e.clientX - r.left)*W/r.width, y = (e.clientY - r.top)*H/r.height;
   const i = S.poops.findIndex(px => Math.abs(px - x) < 9 && y > FLOOR - 2);
@@ -3240,6 +3403,7 @@ const nm = id => names[id] || (id === myId ? '나' : '가족');
 function tickAll(dt){
   const shown = S;
   if(ME && !ME.preview){ S = ME; quiet = (ME !== shown); advance(dt, dt > 120); }
+  (ME && ME.kids || []).forEach(k => { S = k; quiet = (k !== shown); advance(dt, dt > 120); });
   if(V){ S = V; quiet = true; advance(dt, dt > 120); }
   S = shown; quiet = false;
 }
@@ -3299,22 +3463,24 @@ function renderStrip(){
   lastStrip = Date.now();
   const el = $('#fam'); if(!el) return;
   buildPlaza();
-  if(!cloudRef){
+  const hasKids = !!(ME && !ME.preview && (ME.kids || []).length);
+  if(!cloudRef && !hasKids){
     el.innerHTML = '<p class="famnote">' + (FB_CFG ? '지금은 혼자 키우는 중이에요. 메뉴에서 가족 코드를 연결하면 가족과 만나요.' : '지금은 혼자 키우는 중이에요. 가족과 함께 보려면 공유받은 링크를 기여자 권한으로 열어야 해요.') + '</p>';
     return;
   }
   const list = [];
   if(ME && !ME.preview) list.push({ id:myKey(), s:ME, me:true });
-  Object.keys(members).filter(id => id !== myId).forEach(id => list.push({ id, s:(V && viewId === id) ? V : projected(members[id]), me:false }));
+  if(ME && !ME.preview) (ME.kids || []).forEach((k, i) => list.push({ id:'kid' + i, s:k, me:true, kid:true }));
+  if(cloudRef) Object.keys(members).filter(id => id !== myId).forEach(id => list.push({ id, s:(V && viewId === id) ? V : projected(members[id]), me:false }));
   el.innerHTML = list.map(({ id, s, me }) => {
     const st = statusOf(s);
     return '<button class="fm' + (S === s ? ' on' : '') + '" data-id="' + escapeHtml(id) + '" aria-pressed="' + (S === s) + '">' +
       (online.has(id) ? '<span class="dot" title="지금 접속 중"></span>' : '') +
       (WH[id] ? '<span class="at">' + escapeHtml((PLACES.find(p => p.k === WH[id].at) || { ko:'' }).ko) + '</span>' : '') +
       '<canvas width="128" height="144" aria-hidden="true"></canvas>' +
-      '<b>' + escapeHtml(s.name) + '</b><small>' + escapeHtml(me ? '나' : nm(id)) + '</small>' +
+      '<b>' + escapeHtml(s.name) + '</b><small>' + escapeHtml(me ? (id.indexOf('kid') === 0 ? '우리 아이' : '나') : nm(id)) + '</small>' +
       '<i class="' + (st[1] ? 'alert' : '') + '">' + st[0] + '</i>' +
-      '<span class="seen' + ((me || online.has(id)) ? ' on' : '') + '">' + escapeHtml(seenText(id, me)) + '</span></button>';
+      '<span class="seen' + ((me || online.has(id)) ? ' on' : '') + '">' + escapeHtml(id.indexOf('kid') === 0 ? '같이 살아요' : seenText(id, me)) + '</span></button>';
   }).join('');
   el.querySelectorAll('.fm canvas').forEach((c, i) => {
     const s = list[i].s, g = hi(c);
@@ -3325,6 +3491,7 @@ function renderStrip(){
 }
 function selectMember(id){
   if(!ME || ME.preview) return;
+  if(typeof id === 'string' && id.indexOf('kid') === 0 && ME.kids && ME.kids[+id.slice(3)]){ V = null; viewId = null; S = ME.kids[+id.slice(3)]; pet.x = 96; pet.tx = 96; closeSheet(); if(tab !== 'room') setTab('room'); else render(); renderStrip(); return; }
   if(id === myId || !members[id]){ V = null; viewId = null; S = ME; }
   else { V = projected(members[id]); viewId = id; S = V; pet.x = 96; pet.tx = 96; }
   closeSheet();
@@ -3540,7 +3707,7 @@ $('#backBtn').addEventListener('click', () => selectMember(myId));
 /* ---------- 시작 ---------- */
 function startUp(){
   S = ME;
-  if(ME.last){ advance((Date.now() - ME.last)/1000, true); }
+  if(ME.last){ advance((Date.now() - ME.last)/1000, true); (ME.kids || []).forEach(k => { S = k; quiet = true; advance((Date.now() - ME.last)/1000, true); }); S = ME; quiet = false; }
   lastTick = Date.now();
   render(); renderStrip();
 }
@@ -3557,6 +3724,7 @@ setInterval(() => {
   if(activity && performance.now() - activity.t0 >= activity.dur) finishActivity();
   if(S === ME && ME.ended && !ME.endSeen && $('#backdrop').hidden) showEnding();
   else if(S === ME && ME.parent === undefined && !ME.preview && $('#backdrop').hidden) askParent();
+  checkBirth();
   if(now - lastSave > 5000){ save(false); lastSave = now; }
   if(cloudRef && ((dirty && now - lastPush > 3000) || now - lastPush > 90000)) pushDb();
   if(now - lastStrip > 5000) renderStrip();
