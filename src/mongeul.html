@@ -350,6 +350,8 @@ const JOBS = [
   { k:'hunt',     ko:'토벌',        d:'괴물을 물리치러 가요 (청소년부터)', pay:30, stat:'brave', alt:'str', minStage:'teen' }
 ];
 const COST = { feed:3, snack:6, med:15 };
+// 도우미: 로봇청소기는 한 번 사면 똥을 치워 주고, 돌보미는 정해진 시간 동안 밥만 챙겨요 (놀기, 수업, 병원은 직접 해야 해요)
+const ROBOT_PRICE = 300, SITTER_PRICE = 30, SITTER_SEC = 8*3600, SITTER_LOW = 30, SITTER_FILL = 60, ROBOT_SEC = 60;
 
 /* 어른이 되었을 때 직업: 능력치와 일한 이력에 따라 정해져요 */
 const CAREERS = {
@@ -569,7 +571,7 @@ function stageOf(s){
   return a < STAGE_AT.child ? 'baby' : a < STAGE_AT.teen ? 'child' : a < STAGE_AT.adult ? 'teen' : 'adult';
 }
 function runAway(s){
-  s.runaways = (s.runaways || 0) + 1; s.mistakes += 2; s.neglect = 0; s.sleeping = false; s.tantrum = 0;
+  s.runaways = (s.runaways || 0) + 1; s.mistakes += 2; s.neglect = 0; s.sleeping = false; s.tantrum = 0; s.sitter = null;
   s.gone = { at:Date.now() };
   if(s === ME && place){ place = null; myTarget = null; myAct = null; setPresence({ at:null, tx:null, tf:null, act:null, t0:null }); }
   say(jp(s.name,'이','가') + ' 쪽지를 남기고 집을 나갔어요…', 6);
@@ -700,6 +702,15 @@ function step(dt, away){
       if(s.poops.length < 4) s.poops.push(Math.round(24 + Math.random()*144));
     }
   }
+  if(s.sitter){                                             // 돌보미: 깨어 있고 배가 고플 때만 밥을 챙겨요
+    s.sitter.left -= dt;
+    if(!sl && s.full < SITTER_LOW){ s.full = SITTER_FILL; s.digest++; s.sitter.fed = (s.sitter.fed || 0) + 1; addFat(s, 1.2); say('돌보미가 밥을 챙겨 줬어요.'); }
+    if(s.sitter.left <= 0){ const n = s.sitter.fed || 0; s.sitter = null; say(n ? '돌보미가 밥을 ' + n + '번 챙겨 주고 돌아갔어요.' : '돌보미가 시간이 다 되어 돌아갔어요.', 5); }
+  }
+  if(s.poops.length && hasRobot(s)){                        // 로봇청소기: 조금 있다가 하나씩 치워요
+    s.robotT = (s.robotT || 0) + dt;
+    if(s.robotT >= ROBOT_SEC){ s.robotT = 0; s.poops.shift(); }
+  } else if(s.robotT) s.robotT = 0;
   s.clean = clamp(s.clean - dt*(0.00083 + s.poops.length*0.0019));
   if(!sl && s.stage !== 'baby'){
     if(s.tantrum > 0){
@@ -777,7 +788,7 @@ function autoMsg(){
   if(S.sleeping) return '쿨쿨… 자고 있어요.';
   if(S.sick) return (illKo(S) ? illKo(S) + '에 걸렸어요. ' : '') + ((S.stage !== 'baby' && S.coins < COST.med) ? '몸이 안 좋아요. 약값이 모자라면 재워 주세요.' : '몸이 안 좋아요. 약을 주세요.');
   if(S.tantrum > 0) return '떼를 써요! 타일러 주세요.';
-  if(S.poops.length) return '응가했어요! 치워 주세요.';
+  if(S.poops.length) return hasRobot(S) ? '응가했어요! 로봇청소기가 곧 치울 거예요.' : '응가했어요! 치워 주세요.';
   if(S.full < 25) return '배고파요…';
   if(S.energy < 20) return '졸려요. 재워 주세요.';
   if(S.joy < 25) return '심심해요. 놀아 주세요.';
@@ -930,9 +941,10 @@ function openShop(){
     SHOP.map(it => '<button class="opt" data-it="' + it.k + '"' + ((S.coins < it.price || left <= 0) ? ' disabled' : '') +
       '><img class="shopimg" alt="" data-n="' + it.img + '" src="items/' + it.img + '.png"><div><b>' + it.ko + '</b><small>' + it.d + ' · 에너지 +' + it.energy + (it.full ? ' · 배부름 +' + it.full : '') + '</small></div><em>' + it.price + '코인</em></button>').join('') +
     (S.stage === 'adult' && S === ME ? '<p class="sub"><b>복권 (어른만)</b> · 재미로만 해요. 확률이 아주 낮고 보통 손해예요.</p>' + Object.keys(LOTTO).map(k => '<button class="opt" data-lt="' + k + '"><div><b>' + LOTTO[k].ko + '</b><small>하루 ' + LOTTO[k].limit + '장까지 · 최고 당첨금 ' + LOTTO[k].prizes[0][1] + '코인</small></div><em>' + LOTTO[k].price + '코인</em></button>').join('') : '') +
-    '<button class="btn ghost" id="bankOpen">은행 가기 (저금, 이자)</button><button class="btn ghost" data-close>닫기</button>');
+    '<button class="btn ghost" id="helperOpen">도우미 (로봇청소기, 돌보미)</button><button class="btn ghost" id="bankOpen">은행 가기 (저금, 이자)</button><button class="btn ghost" data-close>닫기</button>');
   $('#sheet').querySelectorAll('[data-lt]').forEach(b => b.onclick = () => buyLotto(b.dataset.lt));
   if($('#bankOpen')) $('#bankOpen').onclick = openBank;
+  $('#helperOpen').onclick = openHelper;
   $('#sheet').querySelectorAll('img.shopimg').forEach(im => { im.onerror = () => { im.onerror = null; im.src = pixIcon(im.dataset.n); }; });
   $('#sheet').querySelectorAll('[data-it]').forEach(b => b.onclick = () => {
     const it = SHOP.find(x => x.k === b.dataset.it); if(!it) return;
@@ -963,6 +975,27 @@ function openSleepChoice(){
   };
   $('#nightSleepBtn').onclick = () => go(true);
   $('#napBtn').onclick = () => go(false);
+}
+
+/* ---------- 도우미: 로봇청소기와 돌보미 ---------- */
+const hasRobot = s => !!(s.robot || (ME && ME.robot && (ME.kids || []).includes(s)));    // 아이들 방도 같은 집이라 함께 치워요
+function openHelper(){
+  if(!ME || ME.preview) return;
+  const who = [ME].concat(ME.kids || []).filter(p => p.stage !== 'egg');
+  openSheet('<h2>도우미</h2><p class="ink">가진 코인 ' + ME.coins + ' · 놀아 주기, 수업, 운동, 병원은 직접 해야 해요.</p>' +
+    '<p class="sub"><b>로봇청소기</b> · 한 번 사면 계속 써요. 똥이 생기면 1분쯤 뒤에 치워요.</p>' +
+    '<button class="opt" id="robotBuy"' + ((ME.robot || ME.coins < ROBOT_PRICE) ? ' disabled' : '') + '><div><b>🤖 로봇청소기</b><small>' + (ME.robot ? '우리 집에서 일하고 있어요' : ME.coins < ROBOT_PRICE ? '코인이 모자라요' : '나와 아이들 방을 치워요') + '</small></div><em>' + (ME.robot ? '사용 중' : ROBOT_PRICE + '코인') + '</em></button>' +
+    '<p class="sub"><b>돌보미</b> · 배부름이 ' + SITTER_LOW + ' 아래로 가면 ' + SITTER_FILL + '까지 밥을 챙겨요. ' + fmtDur(SITTER_SEC) + ' 동안이고, 밤·학교·밤잠처럼 시간이 멈춘 때는 세지 않아요. 자는 동안에는 깨우지 않아요.</p>' +
+    who.map((p, i) => '<button class="opt" data-sit="' + i + '"' + ((p.sitter || p.gone || ME.coins < SITTER_PRICE) ? ' disabled' : '') + '><div><b>🧑‍🍼 ' + escapeHtml(p.name) + '에게 돌보미 부르기</b><small>' + (p.sitter ? '돌보미가 와 있어요 · ' + fmtDur(p.sitter.left) + ' 남음' : p.gone ? '집을 나가 있어요' : ME.coins < SITTER_PRICE ? '코인이 모자라요' : '지금 배부름 ' + Math.round(p.full)) + '</small></div><em>' + SITTER_PRICE + '코인</em></button>').join('') +
+    '<button class="btn ghost" data-close>닫기</button>');
+  $('#robotBuy').onclick = () => {
+    if(ME.robot || ME.coins < ROBOT_PRICE) return;
+    ME.coins -= ROBOT_PRICE; ME.robot = true; save(); closeSheet(); render(); say('로봇청소기가 생겼어요! 이제 똥은 알아서 치워요.', 5);
+  };
+  $('#sheet').querySelectorAll('[data-sit]').forEach(b => b.onclick = () => {
+    const p = who[+b.dataset.sit]; if(!p || p.sitter || p.gone || ME.coins < SITTER_PRICE) return;
+    ME.coins -= SITTER_PRICE; p.sitter = { left:SITTER_SEC, fed:0 }; save(); closeSheet(); render(); say(jp(p.name,'을','를') + ' 돌봐 줄 돌보미가 왔어요.', 5);
+  });
 }
 
 /* ---------- 병원 ---------- */
@@ -1192,6 +1225,7 @@ function openMenu(){
     '<input type="text" id="renameInput" maxlength="8" value="' + escapeHtml(S.name) + '" autocomplete="off">' +
     '<div class="row"><button class="btn ghost" id="growBtn">자라는 순서</button><button class="btn ghost" id="reportBtn">성적표</button></div>' +
     '<button class="btn ghost" id="jobGuideBtn">직업 도감</button>' +
+    '<button class="btn ghost" id="helperBtn">도우미 (로봇청소기, 돌보미)</button>' +
     (S.stage === 'adult' ? '<button class="btn ghost" id="homeBtn">우리 집 (결혼, 아이, 직업 바꾸기)</button>' : '') +
     '<div class="row"><button class="btn ghost" id="renameBtn">이름 저장</button><button class="btn ghost" id="skipBtn">하루 건너뛰기(시험용)</button></div>' +
     '<button class="btn ghost" id="parentBtn">' + (S.parent ? '엄마·아빠 모드 켜짐 (끄기)' : '엄마·아빠 모드 켜기') + '</button>' +
@@ -1199,6 +1233,7 @@ function openMenu(){
     '<button class="btn danger" id="resetBtn">새 알로 다시 시작</button>' +
     '<button class="btn ghost" data-close>닫기</button>'
   );
+  $('#helperBtn').onclick = openHelper;
   if($('#famCopy')) $('#famCopy').onclick = e => {
     if(!(fam && fam.code)){ openFamily(() => location.reload()); return; }
     const link = location.origin + location.pathname + '#f=' + fam.code;
@@ -3595,6 +3630,7 @@ function frame(now){
       if(Math.abs(d) > 1 && !reduced){ pet.vx = Math.sign(d); pet.x += pet.vx*Math.min(Math.abs(d), 9*dt); } else pet.vx = 0;
     } else { pet.vx = 0; if(S.stage === 'egg') pet.x = 96; }
     S.poops.forEach(x => { pattern(PAT.poop, x - 4, FLOOR + 4, '#8a5a35'); pattern(['0000100','0001000'], x - 3, FLOOR + 5, '#b98a5e'); });
+    if(S.stage !== 'egg' && !S.gone && hasRobot(S)) drawRobot(dt);
     if(S.gone){ rect(84, 108, 14, 9, '#fff3d6'); rect(86, 111, 10, 1, '#b8a98a'); rect(86, 113, 7, 1, '#b8a98a'); pattern(PAT.heart, 98, 106, '#ff9db0'); }
     else if(S.sleeping && S.stage !== 'egg') drawBedroom(t);
     else drawPet(t, ctx, { body:S, type:(S.stage === 'adult' ? S.type : null), showTantrum:true });
@@ -3605,6 +3641,14 @@ function frame(now){
     else if(isNight()){ ctx.fillStyle = 'rgba(14,16,60,.2)'; ctx.fillRect(0, 0, W, H); }
   }
   requestAnimationFrame(frame);
+}
+
+const bot = { x:178 };
+function drawRobot(dt){                                          // 똥이 있으면 그쪽으로 가고, 없으면 구석에서 쉬어요
+  const to = S.poops.length ? S.poops[0] : 178, d = to - bot.x, y = FLOOR + 11;
+  if(Math.abs(d) > 1) bot.x += reduced ? d : Math.sign(d)*Math.min(Math.abs(d), 14*dt);
+  const x = Math.round(bot.x);
+  ell(x, y + 1, 8, 3, 'rgba(0,0,0,.18)'); ell(x, y, 7, 3, '#4a5268'); ell(x, y - 1, 6, 2.2, '#8b95ad'); rect(x - 1, y - 2, 2, 1, S.poops.length ? '#ffd23f' : '#6cf08a');
 }
 
 /* ---------- 화면 갱신 ---------- */
@@ -3645,6 +3689,7 @@ function render(){
       const nw = new Date(), left = 23*3600 - (nw.getHours()*3600 + nw.getMinutes()*60 + nw.getSeconds());
       if(left > 0 && left <= 90*60){ cd = true; warn = left <= 10*60; t = '🌙 강제취침까지 ' + (left >= 3600 ? Math.floor(left/3600) + '시간 ' + Math.floor((left % 3600)/60) + '분' : Math.floor(left/60) + '분 ' + (left % 60) + '초'); }
     }
+    if(!t && !S.preview && S.sitter) t = '🧑‍🍼 돌보미가 와 있어요 · ' + fmtDur(S.sitter.left);
     tg.hidden = !t || (tab !== 'room' && !cd); tg.textContent = t; tg.classList.toggle('warn', warn); }
   $('#viewing').hidden = !(other && tab === 'room');
   if(other){ const ms = members[viewId] && members[viewId].last; $('#viewingText').textContent = nm(viewId) + '의 ' + S.name + ' 구경 중 (보기만 가능)' + (online.has(viewId) ? ' · 지금 접속 중' : ms ? ' · 마지막 접속 ' + exactTime(ms) + ' (' + agoText(ms) + ')' : ''); }
