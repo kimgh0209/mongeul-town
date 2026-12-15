@@ -1018,15 +1018,16 @@ function openHospital(){
   };
 }
 function goHospital(){
-  if(!S || !isMine(S) || !S.sick || activity) return;
-  if(!pay(hospFee(S))) return;
-  const ik = illKo(S) || '병', stay = hospStay(S);
-  S.sleeping = false; S.nHosp = (S.nHosp || 0) + 1;
-  startActivity('hospital', stay ? ik + ' 때문에 입원했어요. 병원에서 푹 쉬어요.' : '주사 맞고 다 나았어요! 참 잘했어요.', 9, () => {
-    if(stay){ S.hosp = { left:stay, ill:S.ill }; S.joy = clamp(S.joy - 3); }
-    else { S.sick = false; S.ill = null; S.health = Math.max(S.health, 70); S.joy = clamp(S.joy + 3); }
-    save(); render();
-  });
+  const p = S;                                             // 병원에 간 친구를 기억해요 (장면 중에 다른 친구를 구경해도 바뀌지 않게)
+  if(!p || !isMine(p) || !p.sick || p.hosp || activity) return;
+  if(!pay(hospFee(p))) return;
+  const ik = illKo(p) || '병', stay = hospStay(p);
+  p.sleeping = false; p.nHosp = (p.nHosp || 0) + 1;
+  // 돈을 낸 순간 바로 입원(치료)해요. 병원 장면은 보여 주기만 해서, 중간에 다른 곳에 가거나 앱을 꺼도 괜찮아요
+  if(stay){ p.hosp = { left:stay, ill:p.ill }; p.joy = clamp(p.joy - 3); }
+  else { p.sick = false; p.ill = null; p.health = Math.max(p.health, 70); p.joy = clamp(p.joy + 3); }
+  startActivity('hospital', stay ? ik + ' 때문에 입원했어요. 병원에서 푹 쉬어요.' : '주사 맞고 다 나았어요! 참 잘했어요.', 9);
+  save(); render();
 }
 
 /* ---------- 놀이 ---------- */
