@@ -223,7 +223,7 @@ input[type=text]{font:inherit; font-size:1.05rem; width:100%; padding:11px 14px;
     <button id="tab-plaza" data-tab="plaza" aria-selected="false">놀러가기</button>
   </nav>
 
-  <div class="viewing" id="viewing" hidden><span id="viewingText"></span><button class="btn ghost" id="backBtn">내 친구로</button></div>
+  <div class="viewing" id="viewing" hidden><span id="viewingText"></span><button class="btn" id="careBtn" hidden>돌봐 주기</button><button class="btn ghost" id="backBtn">내 친구로</button></div>
 
   <div class="scene" id="scene">
     <canvas id="cv" width="384" height="264" tabindex="0" aria-label="친구의 방. 친구를 누르면 쓰다듬고, 응가를 누르면 치워요."></canvas>
@@ -1134,6 +1134,70 @@ function drawAnimals(tt, dt){
   });
 }
 
+/* ---------- 서로 돌봐 주기: 가족에게 쪽지를 남기면, 그 친구의 게임이 대신 챙겨 줘요 ---------- */
+// 하루에 도와줄 수 있는 횟수(3번)와 도움받을 수 있는 횟수(3번)가 정해져 있어요. 놀기, 수업, 알바, 병원은 직접 해야 해요.
+const CARE_KIND = { feed:{ ko:'밥 주기', ic:'🍚', done:'밥을 챙겨 줬어요' }, clean:{ ko:'똥 치워 주기', ic:'🧹', done:'똥을 치워 줬어요' }, bath:{ ko:'씻겨 주기', ic:'🫧', done:'씻겨 줬어요' } };
+const CARE_MAX = 3;
+const careLeft = () => (ME.helpDay === todayKey() ? Math.max(0, CARE_MAX - (ME.helpN || 0)) : CARE_MAX);
+const careGot = v => (v.recvDay === todayKey() ? (v.recvN || 0) : 0);
+const careBlock = v => v.stage === 'egg' ? '아직 알이에요' : v.gone ? '집을 나가 있어요' : v.hosp ? '입원 중이에요' : v.trip ? '여행 중이에요' : '';
+const careNeed = (v, k) => k === 'feed' ? v.full < 90 : k === 'clean' ? v.poops.length > 0 : v.clean < 90;
+function careLog(k){
+  const L = ME.plog || (ME.plog = { p:{}, a:{}, t:{}, td:'', k:{ shots:0, goals:0 } });
+  L.r = L.r || {}; L.r[k] = (L.r[k] || 0) + 1;
+}
+function openCare(){
+  if(!ME || ME.preview || !V || !viewId || !fbBase) return;
+  const v = V, id = viewId, mine = careLeft(), got = careGot(v), block = careBlock(v);
+  openSheet('<h2>' + escapeHtml(nm(id)) + '의 ' + escapeHtml(v.name) + ' 돌봐 주기</h2>' +
+    '<p class="ink">오늘 내가 도와줄 수 있는 횟수 ' + mine + '/' + CARE_MAX + ' · 이 친구가 오늘 도움받은 횟수 ' + got + '/' + CARE_MAX + '<br>쪽지를 남기면 그 친구가 게임을 열 때 대신 챙겨 줘요. 놀아주기, 수업, 병원은 직접 해야 해요.</p>' +
+    Object.keys(CARE_KIND).map(k => {
+      const K = CARE_KIND[k], need = careNeed(v, k);
+      const why = block || (mine <= 0 ? '오늘은 더 못 도와줘요' : got >= CARE_MAX ? '오늘은 도움을 다 받았어요' : !need ? (k === 'feed' ? '배가 부른 것 같아요' : k === 'clean' ? '똥이 없어요' : '이미 깨끗해요') : '');
+      const sub = k === 'feed' ? '배부름 ' + Math.round(v.full) : k === 'clean' ? '똥 ' + v.poops.length + '개' : '청결 ' + Math.round(v.clean);
+      return '<button class="opt" data-care="' + k + '"' + (why ? ' disabled' : '') + '><div><b>' + K.ic + ' ' + K.ko + '</b><small>' + (why || sub) + '</small></div></button>';
+    }).join('') + '<button class="btn ghost" data-close>닫기</button>');
+  $('#sheet').querySelectorAll('[data-care]').forEach(b => b.onclick = () => sendCare(id, b.dataset.care));
+}
+async function sendCare(id, k){
+  if(!ME || ME.preview || !fbBase || !CARE_KIND[k] || careLeft() <= 0) return;
+  const v = V; if(!v || viewId !== id || careBlock(v) || careGot(v) >= CARE_MAX || !careNeed(v, k)) return;
+  const note = { from:myId, kind:k, ts:firebase.database.ServerValue.TIMESTAMP };
+  const nmv = ((fam && fam.owner) || '').slice(0, 8); if(nmv) note.name = nmv;
+  try{ await fbBase.child('care/' + id).push(note); }
+  catch(e){ closeSheet(); say('아직 도와주기를 쓸 수 없어요. 가족 중 한 명이 파이어베이스 규칙을 새로 붙여 넣어야 해요.', 8); return; }
+  if(ME.helpDay !== todayKey()){ ME.helpDay = todayKey(); ME.helpN = 0; }
+  ME.helpN++; careLog('help:' + k); save(); closeSheet(); render();
+  say(jp(v.name, '을', '를') + ' ' + CARE_KIND[k].done.replace('줬어요', '주려고 쪽지를 남겼어요') + ' (오늘 ' + ME.helpN + '/' + CARE_MAX + ')', 6);
+}
+let careMsgs = [], careTimer = 0;
+// 가족이 남긴 쪽지를 읽고, 하루 3번까지만 내 친구에게 적용한 뒤 지워요
+function takeCare(snap){
+  const v = snap.val(), id = snap.key;
+  if(!v || !ME || ME.preview) return;
+  const drop = () => { try{ snap.ref.remove(); }catch(e){} };
+  ME.careSeen = ME.careSeen || [];
+  if(ME.careSeen.includes(id)){ drop(); return; }
+  ME.careSeen = ME.careSeen.concat([id]).slice(-30);
+  drop();
+  const k = v.kind, day = todayKey();
+  if(ME.recvDay !== day){ ME.recvDay = day; ME.recvN = 0; }
+  const stale = Date.now() - (+v.ts || 0) > 36*3600*1000, p = ME;
+  if(stale || !CARE_KIND[k] || careBlock(p) || (ME.recvN || 0) >= CARE_MAX || !careNeed(p, k)){ save(); return; }
+  if(k === 'feed'){ p.full = clamp(p.full + 30); p.joy = clamp(p.joy + 3); p.digest++; addFatQuiet(p, 1.2); }
+  else if(k === 'clean'){ p.poops = []; p.clean = clamp(p.clean + 8); p.joy = clamp(p.joy + 2); }
+  else { p.clean = clamp(p.clean + 55); p.joy = clamp(p.joy + 5); p.health = clamp(p.health + 2, 5, 100); }
+  ME.recvN = (ME.recvN || 0) + 1; careLog('recv:' + k);
+  careMsgs.push(jp(String(v.name || '가족'), '이', '가') + ' ' + CARE_KIND[k].done + '.');
+  clearTimeout(careTimer); careTimer = setTimeout(() => { const m = careMsgs.join(' '); careMsgs = []; say(m, 8); render(); }, 700);
+  save(); render();
+}
+const addFatQuiet = (p, d) => { p.fat = clamp(p.fat + d, 8, 100); };
+function wireCare(){
+  if(!fbBase || !myId) return;
+  try{ fbBase.child('care/' + myId).on('child_added', takeCare, () => {}); }catch(e){}
+}
+
 /* ---------- 병원 ---------- */
 function openHospital(){
   const ik = illKo(S) || '병', fee = S.stage === 'baby' ? 0 : hospFee(S), stay = hospStay(S);
@@ -1446,6 +1510,7 @@ function openPlayLog(){
   const jobs = JOBS.filter(j => (p.jobs || {})[j.k]);
   html += '<div class="opt" style="cursor:default"><div><b>알바</b><small>모두 ' + (p.nWork || 0) + '번</small></div></div>' + (jobs.length ? jobs.map(j => rr('j:' + j.k, j.ko, p.jobs[j.k])).join('') : '<div class="logrow zero"><span>아직 알바를 안 했어요</span></div>');
   html += '<div class="opt" style="cursor:default"><div><b>상점에서 산 것</b><small>지금까지 산 개수</small></div></div>' + SHOP.map(it => rr('shop:' + it.k, it.ko, R['shop:' + it.k] || 0).replace('번</b>', '개</b>')).join('');
+  html += '<div class="opt" style="cursor:default"><div><b>가족과 서로 돌봐 준 일</b><small>도와준 횟수 / 도움받은 횟수</small></div></div>' + ['feed', 'clean', 'bath'].map(k => rr('help:' + k, CARE_KIND[k].ko + ' (도와줌)') + rr('recv:' + k, CARE_KIND[k].ko + ' (도움받음)')).join('');
   html += '<p class="sub">놀이 시간은 놀러가기 화면을 보고 있는 시간만 쌓여요. 알바, 가위바위보, 병원, 수업 전체 횟수는 처음부터 센 값이고 나머지는 이 기록이 생긴 뒤부터 세요.</p><button class="btn" data-close>닫기</button>';
   openSheet(html);
 }
@@ -3853,6 +3918,7 @@ function render(){
     if(!t && !S.preview && S.sitter) t = '🧑‍🍼 돌보미가 와 있어요 · ' + fmtDur(S.sitter.left);
     tg.hidden = !t || (tab !== 'room' && !cd); tg.textContent = t; tg.classList.toggle('warn', warn); }
   $('#viewing').hidden = !(other && tab === 'room');
+  $('#careBtn').hidden = !(other && tab === 'room' && fbBase && viewId && S === V && !S.preview && ME && !ME.preview);
   if(other){ const ms = members[viewId] && members[viewId].last; $('#viewingText').textContent = nm(viewId) + '의 ' + S.name + ' 구경 중 (보기만 가능)' + (online.has(viewId) ? ' · 지금 접속 중' : ms ? ' · 마지막 접속 ' + exactTime(ms) + ' (' + agoText(ms) + ')' : ''); }
   const tp = temperOf(S), tc = $('#temperChip');
   if(!S.preview && S.stage !== 'egg' && S.stage !== 'baby'){ tc.hidden = false; tc.textContent = tp[0]; tc.classList.toggle('bad', tp[1]); } else tc.hidden = true;
@@ -4193,6 +4259,7 @@ async function connect(){
     } else if(ME && !ME.preview){ dirty = true; }
     watchPets(onPets);
     wireRoom();
+    wireCare();
     resolveNames().then(() => { render(); renderStrip(); });
   }catch(e){ console.warn('연결 실패', e); }
   renderStrip();
@@ -4255,6 +4322,7 @@ function openFamily(next){
 
 $('#fam').addEventListener('click', e => { const b = e.target.closest('[data-id]'); if(b) selectMember(b.dataset.id); });
 $('#backBtn').addEventListener('click', () => selectMember(myId));
+$('#careBtn').addEventListener('click', openCare);
 
 /* ---------- 시작 ---------- */
 function startUp(){

@@ -12,6 +12,19 @@
         "emotes": {
           ".write": "auth != null",
           ".indexOn": ["ts"]
+        },
+        "care": {
+          "$target": {
+            "$note": {
+              ".write": "auth != null && ((!data.exists() && newData.exists() && newData.child('from').val() === auth.uid) || (data.exists() && !newData.exists() && auth.uid === $target))",
+              ".validate": "newData.hasChildren(['from', 'kind', 'ts'])",
+              "from": { ".validate": "newData.isString()" },
+              "kind": { ".validate": "newData.isString() && newData.val().matches(/^(feed|clean|bath)$/)" },
+              "ts": { ".validate": "newData.isNumber()" },
+              "name": { ".validate": "newData.isString() && newData.val().length <= 8" },
+              "$other": { ".validate": false }
+            }
+          }
         }
       }
     }
